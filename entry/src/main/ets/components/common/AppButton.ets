@@ -7,6 +7,8 @@ export struct AppButton {
   @Prop isEnabled: boolean = true;
   @Prop loading: boolean = false;
   @Prop icon: Resource | undefined = undefined;
+  // 命名不能为 height：会与 CustomComponent 基类的通用属性 height() 冲突
+  @Prop heightValue: number = 0;
   @BuilderParam onPress: () => void;
 
   private buttonBackground(): string {
@@ -22,6 +24,11 @@ export struct AppButton {
     if (this.variant === 'primary') return AppColors.surface;
     if (this.variant === 'danger') return AppColors.error;
     return AppColors.primary;
+  }
+
+  private buttonHeight(): number {
+    if (this.heightValue > 0) return this.heightValue;
+    return this.variant === 'primary' ? AppSize.primaryButton : AppSize.secondaryButton;
   }
 
   build() {
@@ -42,7 +49,7 @@ export struct AppButton {
     }
     .enabled(this.isEnabled && !this.loading)
     .width('100%')
-    .height(this.variant === 'primary' ? AppSize.primaryButton : AppSize.secondaryButton)
+    .height(this.buttonHeight())
     .backgroundColor(this.buttonBackground())
     .border({ width: this.variant === 'text' ? 0 : 1, color: this.variant === 'primary' ? AppColors.primary : AppColors.border })
     .borderRadius(AppRadius.button)

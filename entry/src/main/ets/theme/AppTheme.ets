@@ -15,6 +15,7 @@ export class AppColors {
   static readonly errorSoft: string = '#FCEDE9';
   static readonly success: string = '#2F7A50';
   static readonly overlay: string = '#771C241F';
+  static readonly imageCanvas: string = '#EEF1ED';
   static readonly transparent: string = '#00000000';
 }
 
@@ -28,6 +29,7 @@ export class AppFontSize {
 }
 
 export class AppSpacing {
+  static readonly xxs: number = 4;
   static readonly xs: number = 8;
   static readonly sm: number = 12;
   static readonly md: number = 16;
@@ -38,6 +40,7 @@ export class AppSpacing {
 
 export class AppRadius {
   static readonly tag: number = 16;
+  static readonly avatar: number = 22;
   static readonly button: number = 8;
   static readonly card: number = 8;
   static readonly image: number = 8;
@@ -46,8 +49,18 @@ export class AppRadius {
 export class AppSize {
   static readonly primaryButton: number = 50;
   static readonly secondaryButton: number = 46;
+  static readonly avatar: number = 44;
   static readonly icon: number = 22;
   static readonly touchTarget: number = 44;
+  static readonly sectionHeader: number = 32;
+  static readonly heroImage: number = 184;
+  static readonly photoPreview: number = 250;
+  static readonly candidateThumb: number = 70;
+}
+
+export class AppLineHeight {
+  static readonly caption: number = 18;
+  static readonly body: number = 20;
 }
 
 export const APP_SERIF: string = 'serif';

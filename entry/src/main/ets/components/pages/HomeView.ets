@@ -15,6 +15,7 @@ export struct HomeView {
   @Prop offline: boolean = false;
   @BuilderParam onOpenProfile: () => void;
   @BuilderParam onOpenMigration: () => void;
+  @BuilderParam onTakePhoto: () => void;
   @BuilderParam onIdentify: () => void;
   @BuilderParam onOpenAudio: () => void;
   @BuilderParam onNewObservation: () => void;
@@ -26,7 +27,7 @@ export struct HomeView {
     Row() {
       Text(title).fontFamily(APP_SERIF).fontSize(AppFontSize.sectionTitle).fontWeight(FontWeight.Medium).fontColor(AppColors.text).layoutWeight(1)
       Text(detail).fontSize(AppFontSize.caption).fontColor(AppColors.primary)
-    }.width('100%').height(32).onClick(() => action())
+    }.width('100%').height(AppSize.sectionHeader).onClick(() => action())
   }
 
   build() {
@@ -37,19 +38,25 @@ export struct HomeView {
             Text('Birdfolio').fontFamily(APP_SERIF).fontSize(AppFontSize.pageTitle).fontWeight(FontWeight.Medium).fontColor(AppColors.text)
             Text('记录每一次有翅膀的相遇').fontSize(AppFontSize.caption).fontColor(AppColors.textSecondary)
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-          Image(this.avatarUri.length > 0 ? this.avatarUri : $r('app.media.avatar_sparrow')).width(AppSize.touchTarget).height(AppSize.touchTarget).objectFit(ImageFit.Cover).borderRadius(22).onClick(() => this.onOpenProfile())
+          Image(this.avatarUri.length > 0 ? this.avatarUri : $r('app.media.avatar_sparrow')).width(AppSize.avatar).height(AppSize.avatar).objectFit(ImageFit.Cover).borderRadius(AppRadius.avatar).onClick(() => this.onOpenProfile())
         }.width('100%')
 
         Column({ space: AppSpacing.md }) {
           Stack({ alignContent: Alignment.BottomStart }) {
-            Image($r('app.media.home_egret')).width('100%').height(184).objectFit(ImageFit.Cover).borderRadius(AppRadius.image)
+            Image($r('app.media.home_egret')).width('100%').height(AppSize.heroImage).objectFit(ImageFit.Cover).borderRadius(AppRadius.image)
             Column({ space: 3 }) {
               Text('AI 识鸟').fontFamily(APP_SERIF).fontSize(AppFontSize.metric).fontWeight(FontWeight.Medium).fontColor(AppColors.surface)
               Text('拍下或选择照片，获得可解释的候选结果').fontSize(AppFontSize.caption).fontColor(AppColors.surface)
             }.padding(AppSpacing.md).width('100%').alignItems(HorizontalAlign.Start).backgroundColor(AppColors.overlay)
           }.borderRadius(AppRadius.card)
-          AppButton({ label: '拍照识鸟', icon: $r('app.media.ic_camera'), onPress: () => this.onIdentify() })
-          AppButton({ label: '从相册识别', variant: 'secondary', icon: $r('app.media.ic_gallery'), onPress: () => this.onIdentify() })
+          Row({ space: AppSpacing.sm }) {
+            Column() {
+              AppButton({ label: '拍照识鸟', icon: $r('app.media.ic_camera'), heightValue: AppSize.primaryButton, onPress: () => this.onTakePhoto() })
+            }.layoutWeight(1)
+            Column() {
+              AppButton({ label: '从相册识别', variant: 'secondary', icon: $r('app.media.ic_gallery'), heightValue: AppSize.primaryButton, onPress: () => this.onIdentify() })
+            }.layoutWeight(1)
+          }.width('100%').alignItems(VerticalAlign.Center)
           AppButton({ label: '手动记录一次观察', variant: 'text', onPress: () => this.onNewObservation() })
         }.padding(AppSpacing.sm).backgroundColor(AppColors.surface).border({ width: 1, color: AppColors.border }).borderRadius(AppRadius.card)
 

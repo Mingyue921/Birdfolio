@@ -1,6 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { cameraPicker } from '@kit.CameraKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import abilityAccessCtrl from '@ohos.abilityAccessCtrl';
 import image from '@ohos.multimedia.image';
 import fs from '@ohos.file.fs';
 import fileUri from '@ohos.file.fileuri';
@@ -72,6 +74,7 @@ const BLUE_SOFT = '#E5F0F3';
 const RED = '#D7644A';
 const AMBER = '#E5A832';
 const SERIF = 'serif';
+const CAMERA_PERMISSION = 'ohos.permission.CAMERA';
 
 interface JournalObservationText {
   id: string;
@@ -1021,7 +1024,7 @@ struct Index {
   }
   private pickPhoto(): void {
     if (!this.aiUploadConsent) {
-      this.requestAiConsent(true);
+      this.requestAiConsent(true, false);
       return;
     }
     if (this.authMode !== 'authenticated') {
@@ -1031,7 +1034,19 @@ struct Index {
     }
     this.selectIdentificationPhoto();
   }
-  private requestAiConsent(startIdentification: boolean): void {
+  private pickCameraPhoto(): void {
+    if (!this.aiUploadConsent) {
+      this.requestAiConsent(true, true);
+      return;
+    }
+    if (this.authMode !== 'authenticated') {
+      this.toast = 'AI 识鸟需要先登录；照片不会在登录前拍摄或上传';
+      this.page = AppRoute.settings();
+      return;
+    }
+    this.takeIdentificationPhoto();
+  }
+  private requestAiConsent(startIdentification: boolean, useCamera: boolean = false): void {
     this.showConfirmDialog(
       '允许 AI 分析照片？',
       '识鸟照片会发送到你配置的 Birdfolio 后端，并由后端转发给视觉模型进行分析。照片不会在你同意前上传；使用 AI 前还需要邮箱登录。',
@@ -1043,7 +1058,10 @@ struct Index {
         if (!saved) { this.toast = '授权状态保存失败，请重试'; return; }
         this.aiUploadConsent = true;
         this.toast = '已允许 AI 图片识别';
-        if (startIdentification) this.selectIdentificationPhoto();
+        if (startIdentification) {
+          if (useCamera) this.pickCameraPhoto();
+          else this.pickPhoto();
+        }
       },
       () => {
         if (startIdentification) {
@@ -1138,6 +1156,30 @@ struct Index {
       this.photos = result.photoUris;
       if (this.photos.length > 0) { this.page = AppRoute.identificationResult(this.speciesId); await this.identifySelectedPhoto(); }
     } catch (error) { this.toast = '未选择照片'; }
+  }
+  private async takeIdentificationPhoto(): Promise<void> {
+    this.resetIdentification();
+    try {
+      const manager = abilityAccessCtrl.createAtManager();
+      const permissionResult = await manager.requestPermissionsFromUser(this.context, [CAMERA_PERMISSION]);
+      const granted = permissionResult.authResults && permissionResult.authResults.length > 0 && permissionResult.authResults[0] === 0;
+      if (!granted) {
+        this.toast = '未获得相机权限，仍可从相册选择照片';
+        return;
+      }
+      const profile = new cameraPicker.PickerProfile();
+      const result = await cameraPicker.pick(this.context, [cameraPicker.PickerMediaType.PHOTO], profile);
+      if (result.resultUri.length === 0) {
+        this.toast = '未拍摄照片';
+        return;
+      }
+      this.photos = [result.resultUri];
+      this.page = AppRoute.identificationResult(this.speciesId);
+      await this.identifySelectedPhoto();
+    } catch (error) {
+      const code = error && (error as BusinessError).code !== undefined ? (error as BusinessError).code : 0;
+      this.toast = code === 201 ? '未获得相机权限，仍可从相册选择照片' : '未拍摄照片';
+    }
   }
   private async pickAvatar(): Promise<void> {
     try {
@@ -1394,6 +1436,7 @@ struct Index {
             offline: this.backendStatus === 'offline' || this.backendStatus === 'error',
             onOpenProfile: () => this.tab = 'mine',
             onOpenMigration: () => this.page = AppRoute.migration(),
+            onTakePhoto: () => this.pickCameraPhoto(),
             onIdentify: () => this.pickPhoto(),
             onOpenAudio: () => this.page = AppRoute.audio(),
             onNewObservation: () => this.beginNewRecord(),
