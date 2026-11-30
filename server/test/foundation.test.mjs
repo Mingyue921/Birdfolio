@@ -14,10 +14,10 @@ test('empty database applies numbered migrations in order and reopening is idemp
   const dir = mkdtempSync(join(tmpdir(), 'birdfolio-empty-migration-'));
   const path = join(dir, 'empty.db');
   const db = openDatabase(path, { seed: false, logger: silentLogger });
-  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4]);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5]);
   db.close();
   const reopened = openDatabase(path, { seed: false, logger: silentLogger });
-  assert.deepEqual(reopened.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4]);
+  assert.deepEqual(reopened.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5]);
   reopened.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -41,15 +41,17 @@ test('numbered migrations upgrade a legacy database and preserve data', () => {
     { version: 1, name: 'initial_schema' },
     { version: 2, name: 'observation_version' },
     { version: 3, name: 'persistent_rate_limits' },
-    { version: 4, name: 'competition_demo_accounts' }
+    { version: 4, name: 'competition_demo_accounts' },
+    { version: 5, name: 'identify_confirmed_species' }
   ]);
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='rate_limits'").get());
   assert.ok(db.prepare('PRAGMA table_info(observations)').all().some(column => column.name === 'version'));
+  assert.ok(db.prepare('PRAGMA table_info(identify_requests)').all().some(column => column.name === 'confirmed_species_id'));
   assert.equal(db.prepare('SELECT payload,version FROM observations WHERE id=?').get('legacy-observation').version, 1);
   db.close();
 
   const reopened = openDatabase(path, { seed: false, logger: silentLogger });
-  assert.equal(reopened.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count, 4);
+  assert.equal(reopened.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count, 5);
   assert.equal(reopened.prepare('SELECT COUNT(*) AS count FROM observations').get().count, 1);
   reopened.close();
   rmSync(dir, { recursive: true, force: true });

@@ -99,6 +99,14 @@ const migrations = [
         expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
       ); CREATE INDEX IF NOT EXISTS demo_accounts_expiry ON demo_accounts(expires_at);`);
     }
+  },
+  {
+    version: 5,
+    name: 'identify_confirmed_species',
+    up(db) {
+      const columns = db.prepare('PRAGMA table_info(identify_requests)').all().map(row => row.name);
+      if (!columns.includes('confirmed_species_id')) db.exec("ALTER TABLE identify_requests ADD COLUMN confirmed_species_id TEXT NOT NULL DEFAULT ''");
+    }
   }
 ];
 

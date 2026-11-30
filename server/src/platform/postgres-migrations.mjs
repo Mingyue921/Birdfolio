@@ -30,6 +30,11 @@ const migrations = [
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL
     ); CREATE INDEX IF NOT EXISTS demo_accounts_expiry ON demo_accounts(expires_at);`
+  },
+  {
+    version: 3,
+    name: 'identify_confirmed_species',
+    sql: `ALTER TABLE identify_requests ADD COLUMN IF NOT EXISTS confirmed_species_id TEXT NOT NULL DEFAULT ''`
   }
 ];
 
