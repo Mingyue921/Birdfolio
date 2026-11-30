@@ -2,6 +2,7 @@ export interface Session {
   accessToken: string
   refreshToken: string
   expiresAt?: number
+  refreshExpiresAt?: number
   user?: { id: string; email?: string; displayName?: string }
 }
 

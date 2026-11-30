@@ -1,7 +1,7 @@
 export interface CompressedImage { dataUrl: string; previewUrl: string; width: number; height: number }
 
 export async function compressImage(file: File, maxEdge = 1600, quality = 0.85): Promise<CompressedImage> {
-  if (!file.type.startsWith('image/')) throw new Error('INVALID_FILE_TYPE')
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) throw new Error('INVALID_FILE_TYPE')
   if (file.size > 20 * 1024 * 1024) throw new Error('FILE_TOO_LARGE')
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))

@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { api, readSession, storeSession } from './api'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { api, readSession, storeSession, subscribeSessionChange } from './api'
 import type { Session } from '../types'
 
 interface SessionContextValue {
@@ -12,6 +12,7 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => readSession())
+  useEffect(() => subscribeSessionChange(() => setSession(readSession())), [])
   const value = useMemo<SessionContextValue>(() => ({
     session,
     loginDemo: async () => { const next = await api.demoSession(); storeSession(next); setSession(next) },
