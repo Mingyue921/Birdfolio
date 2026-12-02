@@ -20,7 +20,7 @@ export class LocalDataCleanupService {
   static async clear(context: common.UIAbilityContext): Promise<boolean> {
     let success = await AuthStorage.clear(context);
     try { await BirdfolioDatabase.clear(context); } catch (_error) { success = false; }
-    try { LocalDataCleanupService.removeDirectory(context.filesDir + '/media'); } catch (_error) { success = false; }
+    if (!LocalDataCleanupService.removeDirectory(context.filesDir + '/media')) success = false;
     for (const name of LOCAL_STORES) {
       try { await preferences.deletePreferences(context, name); } catch (_error) { success = false; }
     }
@@ -29,14 +29,21 @@ export class LocalDataCleanupService {
 
   static storeNames(): string[] { return LOCAL_STORES.slice(); }
 
-  private static removeDirectory(path: string): void {
+  private static removeDirectory(path: string): boolean {
     let names: string[] = [];
-    try { names = fs.listFileSync(path); } catch (_error) { return; }
+    try { names = fs.listFileSync(path); } catch (_error) { return true; }
+    let success = true;
     names.forEach((name: string) => {
       const child = path + '/' + name;
-      if (fs.statSync(child).isDirectory()) LocalDataCleanupService.removeDirectory(child);
-      else fs.unlinkSync(child);
+      try {
+        if (fs.statSync(child).isDirectory()) {
+          if (!LocalDataCleanupService.removeDirectory(child)) success = false;
+        } else {
+          fs.unlinkSync(child);
+        }
+      } catch (_error) { success = false; }
     });
-    fs.rmdirSync(path);
+    try { fs.rmdirSync(path); } catch (_error) { success = false; }
+    return success;
   }
 }

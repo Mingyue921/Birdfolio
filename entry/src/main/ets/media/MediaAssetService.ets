@@ -127,9 +127,14 @@ export class MediaAssetService {
         previewUri: fileUri.getUriFromPath(previewPath), mimeType: kind.mimeType, byteSize: bytes.byteLength,
         width: info.size.width, height: info.size.height, sha256: sha256, createdAt: Date.now()
       };
-      await BirdfolioDatabase.saveMediaAsset(context, asset);
-      return asset;
-    } finally { source.release(); }
+      try {
+        await BirdfolioDatabase.saveMediaAsset(context, asset);
+        return asset;
+      } catch (error) {
+        MediaAssetService.removeFile(originalPath); MediaAssetService.removeFile(thumbnailPath); MediaAssetService.removeFile(previewPath);
+        throw new Error(String(error));
+      }
+    } finally { try { source.release(); } catch (_releaseError) {} }
   }
 
   static async resolve(context: common.UIAbilityContext, assetId: string, preferred: 'original' | 'preview' | 'thumbnail' = 'preview'): Promise<string> {
@@ -171,7 +176,7 @@ export class MediaAssetService {
       const bytes = new Uint8Array(stat.size); const read = fs.readSync(file.fd, bytes.buffer);
       if (read !== stat.size) throw new Error('IMAGE_READ_INCOMPLETE');
       return bytes;
-    } finally { fs.closeSync(file); }
+    } finally { MediaAssetService.closeFile(file); }
   }
 
   private static async tryImport(context: common.UIAbilityContext, uri: string): Promise<MediaAsset | null> {
@@ -188,12 +193,19 @@ export class MediaAssetService {
     try {
       const packing: image.PackingOption = { format: 'image/jpeg', quality: quality };
       const data = await packer.packToData(pixelMap, packing); MediaAssetService.writeFile(path, new Uint8Array(data));
-    } finally { pixelMap.release(); packer.release(); }
+    } finally {
+      try { pixelMap.release(); } catch (_pixelMapError) {}
+      try { packer.release(); } catch (_packerError) {}
+    }
   }
 
   private static writeFile(path: string, bytes: Uint8Array): void {
     const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
-    try { fs.writeSync(file.fd, bytes.buffer); } finally { fs.closeSync(file); }
+    try { fs.writeSync(file.fd, bytes.buffer); } finally { MediaAssetService.closeFile(file); }
+  }
+
+  private static closeFile(file: fs.File): void {
+    try { fs.closeSync(file); } catch (_closeError) {}
   }
 
   private static removeFile(uri: string): void {
