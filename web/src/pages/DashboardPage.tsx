@@ -1,10 +1,16 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import ReactECharts from 'echarts-for-react'
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import EChartsReactCore from 'echarts-for-react/lib/core'
 import { ChartIcon, LeafIcon, MapIcon, SparkIcon } from '../components/Icons'
 import { LoadingBlock, StatePanel } from '../components/StatePanel'
 import { api, friendlyApiError } from '../services/api'
 import { useSession } from '../services/session'
+
+echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 export function DashboardPage() {
   const { session, loginDemo } = useSession()
@@ -29,7 +35,7 @@ export function DashboardPage() {
     {query.isError && <StatePanel title="统计加载失败" tone="error">{friendlyApiError(query.error)}</StatePanel>}
     {session && query.data && <>
       <div className="metric-grid"><article><ChartIcon/><span>观察次数</span><b>{model.total}</b><small>当前账号累计</small></article><article><LeafIcon/><span>记录鸟种</span><b>{model.speciesCount}</b><small>按已确认鸟种去重</small></article><article><MapIcon/><span>观察地区</span><b>{model.places.length}</b><small>仅统计粗粒度地点</small></article></div>
-      <div className="dashboard-grid"><article className="chart-card card"><div className="panel-heading"><div><span className="eyebrow">Observation Rhythm</span><h2>月度观察趋势</h2></div><small>悬停查看频次</small></div>{model.months.length ? <ReactECharts option={option} style={{ height: 320 }}/>: <p className="muted">确认一次观察后生成趋势。</p>}</article>
+      <div className="dashboard-grid"><article className="chart-card card"><div className="panel-heading"><div><span className="eyebrow">Observation Rhythm</span><h2>月度观察趋势</h2></div><small>悬停查看频次</small></div>{model.months.length ? <EChartsReactCore echarts={echarts} option={option} style={{ height: 320 }}/>: <p className="muted">确认一次观察后生成趋势。</p>}</article>
       <article className="place-card card"><span className="eyebrow">Places</span><h2>粗粒度地点</h2>{model.places.length ? <ol>{model.places.map(([name, count]) => <li key={name}><span>{name}</span><b>{count}</b></li>)}</ol> : <p className="muted">暂无地点数据。</p>}<small>仅汇总当前账号填写的地点名称。</small></article></div>
       <div className="insight-grid">
         <article className="ranking-card card"><div className="panel-heading"><div><span className="eyebrow">Top Species</span><h2>最常记录鸟种</h2></div><SparkIcon/></div>{model.species.length ? <ol>{model.species.map(([name, count], index) => <li key={name}><span className="rank-index">{index + 1}</span><div><b>{name}</b><i style={{ width: `${Math.max(10, count / model.species[0][1] * 100)}%` }}/></div><strong>{count} 次</strong></li>)}</ol> : <p className="muted">暂无鸟种排行。</p>}</article>
