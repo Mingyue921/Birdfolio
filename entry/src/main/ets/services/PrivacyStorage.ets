@@ -2,12 +2,19 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { ConsentRecord, PrivacyPurpose, PrivacySettings } from '../models/BetaModels';
 import { PrivacyPolicy, PRIVACY_POLICY_VERSION } from './PrivacyPolicy';
+import { SafeLogger } from './SafeLogger';
+import { AbilityContextHolder } from '../entryability/EntryAbility';
 
 const STORE_NAME = 'birdfolio_privacy';
 const AI_UPLOAD_KEY = 'aiPhotoUploadAgreed';
 const DIAGNOSTICS_KEY = 'diagnosticsEnabled';
 const CONSENTS_KEY = 'consentRecords';
 export { PRIVACY_POLICY_VERSION } from './PrivacyPolicy';
+
+function validContext(context: common.UIAbilityContext): common.UIAbilityContext {
+  const holder = AbilityContextHolder.get();
+  return holder !== undefined ? holder : context;
+}
 
 const DEFAULTS: PrivacySettings = {
   aiPhotoUploadAgreed: false,
@@ -19,7 +26,7 @@ const DEFAULTS: PrivacySettings = {
 export class PrivacyStorage {
   static async load(context: common.UIAbilityContext): Promise<PrivacySettings> {
     try {
-      const store = await preferences.getPreferences(context, { name: STORE_NAME });
+      const store = await preferences.getPreferences(validContext(context), { name: STORE_NAME });
       const ai = await store.get(AI_UPLOAD_KEY, DEFAULTS.aiPhotoUploadAgreed);
       const diagnostics = await store.get(DIAGNOSTICS_KEY, DEFAULTS.diagnosticsEnabled);
       const consentRaw = await store.get(CONSENTS_KEY, '');
@@ -35,19 +42,21 @@ export class PrivacyStorage {
       }
       return PrivacyStorage.settings(consents, diagnostics === true);
     } catch (_error) {
+      SafeLogger.error('PrivacyStorage', 'load_failed');
       return PrivacyStorage.defaults();
     }
   }
 
   static async save(context: common.UIAbilityContext, settings: PrivacySettings): Promise<boolean> {
     try {
-      const store = await preferences.getPreferences(context, { name: STORE_NAME });
+      const store = await preferences.getPreferences(validContext(context), { name: STORE_NAME });
       await store.put(CONSENTS_KEY, JSON.stringify(settings.consents));
       await store.delete(AI_UPLOAD_KEY);
       await store.put(DIAGNOSTICS_KEY, settings.diagnosticsEnabled === true);
       await store.flush();
       return true;
     } catch (_error) {
+      SafeLogger.error('PrivacyStorage', 'save_failed');
       return false;
     }
   }

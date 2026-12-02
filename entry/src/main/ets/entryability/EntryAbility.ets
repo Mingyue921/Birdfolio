@@ -1,9 +1,23 @@
-import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, ConfigurationConstant, UIAbility, Want, common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { SafeLogger } from '../services/SafeLogger';
 
+/** Set once in onCreate; pages read it when the UI host context is not yet attached. */
+export class AbilityContextHolder {
+  private static context: common.UIAbilityContext | undefined = undefined;
+
+  static set(context: common.UIAbilityContext): void {
+    AbilityContextHolder.context = context;
+  }
+
+  static get(): common.UIAbilityContext | undefined {
+    return AbilityContextHolder.context;
+  }
+}
+
 export default class EntryAbility extends UIAbility {
   onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    AbilityContextHolder.set(this.context);
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     } catch (_err) {

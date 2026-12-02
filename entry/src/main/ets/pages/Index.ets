@@ -61,6 +61,7 @@ import { AuthController } from '../services/AuthController';
 import { LocalDataCleanupService } from '../services/LocalDataCleanupService';
 import { SafeLogger } from '../services/SafeLogger';
 import { IdentificationPolicy } from '../services/IdentificationPolicy';
+import { AbilityContextHolder } from '../entryability/EntryAbility';
 
 const BG = '#F9FAF7';
 const WHITE = '#FFFFFF';
@@ -103,7 +104,21 @@ interface ProfilePhotoItem {
 @Component
 struct Index {
   private get context(): common.UIAbilityContext {
-    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+    // Primary: the UIAbilityContext captured in EntryAbility.onCreate is
+    // always bound to the live ability. Empirically getHostContext() can
+    // return a context that preferences.getPreferences() rejects with 401
+    // ("failed to get current ability"), so it is only a fallback.
+    const holder = AbilityContextHolder.get();
+    if (holder) return holder;
+    const host = this.getUIContext().getHostContext();
+    if (host) {
+      SafeLogger.warn('BirdfolioApp', 'holder_missing_using_host_context');
+      return host as common.UIAbilityContext;
+    }
+    // Never expected: onCreate runs before any page loads. Callers treat a
+    // missing context as a failed save and surface an honest retry toast.
+    SafeLogger.error('BirdfolioApp', 'no_context_available');
+    return {} as common.UIAbilityContext;
   }
   @State tab: string = 'home';
   @State page: AppRoute = AppRoute.home();
@@ -514,6 +529,16 @@ struct Index {
   }
 
   private networkError(error: Object): string {
+    const apiFailure = error as ApiServiceError;
+    const errorCode = (apiFailure.errorCode || '').toUpperCase();
+    if (errorCode === 'AUTH_REQUIRED' || errorCode === 'INVALID_TOKEN' || errorCode === 'INVALID_REFRESH_TOKEN') return '登录状态已失效，请重新登录';
+    if (errorCode === 'INVALID_IMAGE_SIZE' || errorCode === 'PAYLOAD_TOO_LARGE') return '照片过大，请选择较小的照片';
+    if (errorCode === 'INVALID_IMAGE' || errorCode === 'INVALID_IMAGE_MAGIC' || errorCode === 'INVALID_IMAGE_CONTENT' || errorCode === 'INVALID_IMAGE_PIXELS') return '照片格式或内容无法读取，请换一张照片';
+    if (errorCode === 'QUOTA_EXCEEDED' || errorCode === 'PROVIDER_QUOTA_EXCEEDED' || errorCode === 'HTTP_429') return '今日识别次数已用完，请稍后再试';
+    if (errorCode === 'PROVIDER_AUTH_ERROR') return '视觉服务鉴权失败，请检查服务端密钥';
+    if (errorCode === 'PROVIDER_TIMEOUT' || errorCode === 'TIMEOUT') return '视觉模型响应超时，请重试';
+    if (errorCode === 'PROVIDER_ERROR' || errorCode === 'PROVIDER_TRANSPORT_ERROR' || errorCode === 'PROVIDER_INVALID_JSON' || errorCode === 'HTTP_502' || errorCode === 'HTTP_503') return '视觉服务暂不可用，请稍后重试';
+    if (errorCode === 'NETWORK_ERROR' || errorCode === 'HTTP_0') return '无法连接后端，请检查电脑服务和局域网地址';
     const failure = error as BusinessError;
     if (failure.message) return failure.message.substring(0, 100);
     if (failure.code !== undefined) return '错误码 ' + failure.code.toString();

@@ -304,7 +304,7 @@ export class ApiService {
       latitude: metadata.latitude,
       longitude: metadata.longitude
     };
-    return this.request<IdentificationResultV2>('/api/identify/image', http.RequestMethod.POST, payload, 50000);
+    return this.request<IdentificationResultV2>('/api/identify/image', http.RequestMethod.POST, payload, 70000);
   }
 
   confirmIdentification(requestId: string, speciesId: string, observation?: Observation): Promise<IdentificationConfirmation> {
@@ -343,8 +343,8 @@ export class ApiService {
   static identificationStatusForError(errorCode: string): 'transport_error' | 'provider_error' | 'quota_exceeded' | 'unavailable' {
     const code = errorCode.toUpperCase();
     if (code === 'QUOTA_EXCEEDED' || code === 'HTTP_429') return 'quota_exceeded';
-    if (code === 'PROVIDER_ERROR' || code === 'VISION_PROVIDER_ERROR' || code === 'HTTP_502' || code === 'HTTP_503') return 'provider_error';
-    if (code === 'NETWORK_ERROR' || code === 'TIMEOUT' || code === 'HTTP_0') return 'transport_error';
+    if (code.startsWith('PROVIDER_') || code === 'VISION_PROVIDER_ERROR' || code === 'HTTP_502' || code === 'HTTP_503') return 'provider_error';
+    if (code === 'NETWORK_ERROR' || code === 'TIMEOUT' || code === 'HTTP_0' || code.indexOf('CONNECT') >= 0) return 'transport_error';
     return 'unavailable';
   }
 
