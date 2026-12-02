@@ -49,6 +49,6 @@ REAL_BACKEND_E2E=1 Playwright    -> desktop real-backend flow 1 passed (21.2s)
 
 ## 提交与复核
 
-- Git 提交哈希：提交后回填。
+- Git 提交哈希：`bf54dcb`（`fix(web): split dashboard chart dependencies`）。
 - 无敏感信息截图：待从 CodeArts 会话导出；截图不得包含 Key、Token、完整连接串或个人信息。
 - 另一名成员复核：待成员 A 或 B 签字。
