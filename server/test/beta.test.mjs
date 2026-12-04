@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBirdfolioServer } from '../src/server.mjs';
+import { openDatabase } from '../src/database.mjs';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'birdfolio-beta-'));
 const server = createBirdfolioServer({
@@ -51,6 +52,42 @@ test('media upload validates image magic bytes and sync push is idempotent', asy
   const first = await request('/api/sync/push', syncInit); const second = await request('/api/sync/push', syncInit);
   assert.equal(first.body.results[0].result, 'applied'); assert.deepEqual(second.body, first.body);
   const pull = await request('/api/sync/pull', { headers: authHeaders }); assert.equal(pull.body.mutations[0].entity, 'observation');
+});
+
+test('identify confirm persists user-selected species for confirm-rate statistics', async () => {
+  const confirmDir = mkdtempSync(join(tmpdir(), 'birdfolio-confirm-'));
+  const db = openDatabase(join(confirmDir, 'confirm.db'), { seed: false });
+  const confirmServer = createBirdfolioServer({
+    dataDir: confirmDir,
+    db,
+    env: { AUTH_DEBUG_CODES: 'true', REQUIRE_AUTH: 'true', VISION_API_URL: 'https://vision.test', VISION_API_KEY: 'test-key', VISION_MODEL: 'test-model' },
+    visionProvider: {
+      name: 'test-provider', modelVersion: 'test-model', configured: true,
+      async identify() {
+        return { provider: 'test-provider', modelVersion: 'test-model', elapsedMs: 1, content: JSON.stringify([{ name: '白鹭', scientificName: 'Egretta garzetta', category: '鹭科', score: 0.95, reasons: ['白色体羽', '黑色长喙'] }]) };
+      }
+    }
+  });
+  await new Promise(resolve => confirmServer.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${confirmServer.address().port}`;
+  const confirmRequest = async (path, init = {}) => {
+    const response = await fetch(origin + path, { ...init, headers: { 'content-type': 'application/json', ...(init.headers || {}) } });
+    return { response, body: await response.json() };
+  };
+  try {
+    const requested = await confirmRequest('/api/auth/request-code', { method: 'POST', body: JSON.stringify({ email: 'beta-d@example.com' }) });
+    const verified = await confirmRequest('/api/auth/verify-code', { method: 'POST', body: JSON.stringify({ email: 'beta-d@example.com', code: requested.body.debugCode }) });
+    const authHeaders = { authorization: `Bearer ${verified.body.accessToken}` };
+    const media = await confirmRequest('/api/media', { method: 'POST', headers: authHeaders, body: JSON.stringify({ dataUrl: pngDataUrl, fileName: 'bird.png', mimeType: 'image/png' }) });
+    const identify = await confirmRequest('/api/identify/image', { method: 'POST', headers: authHeaders, body: JSON.stringify({ mediaId: media.body.id, placeName: '湿地', observedAt: '2026-09-20' }) });
+    const candidate = identify.body.candidates[0];
+    const confirm = await confirmRequest(`/api/identify/${identify.body.requestId}/confirm`, { method: 'POST', headers: authHeaders, body: JSON.stringify({ speciesId: candidate.speciesId }) });
+    assert.equal(confirm.response.status, 200);
+    assert.equal(db.prepare('SELECT confirmed_species_id FROM identify_requests WHERE id=?').get(identify.body.requestId).confirmed_species_id, candidate.speciesId);
+  } finally {
+    await new Promise(resolve => confirmServer.close(resolve));
+    rmSync(confirmDir, { recursive: true, force: true });
+  }
 });
 
 test('account export exposes a portable bundle and private routes reject missing auth in release mode', async () => {

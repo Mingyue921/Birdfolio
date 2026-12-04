@@ -1,0 +1,323 @@
+# Birdfolio ICT competition CodeArts Build 配置
+#
+# 本文件是 CodeArts Build 的版本化参考模板。首次使用必须在目标租户控制台
+# 验证 YAML 方言；若该租户不支持直接导入，则按本文件逐阶段配置图形化任务。
+# 所有变量名仅引用 CodeArts Secret，不得包含任何真实值。
+# 标有 [UI-ONLY] 的步骤需在 CodeArts 图形界面手动配置，无法仅靠仓库 YAML 完成。
+#
+# 导入说明：
+#   1. 在 CodeArts Build 项目中选择"导入 YAML"，选取本文件。
+#   2. 在 CodeArts 控制台"构建参数"中为每个 Secret 参数关联同名 CodeArts Secret。
+#   3. [UI-ONLY] 标记的步骤需在界面中配置触发器、通知和审批人。
+
+version: '2.0'
+name: birdfolio-ict-competition
+
+# ---------------------------------------------------------------------------
+# 构建参数 — 全部为变量名，值由 CodeArts Secret 注入，仓库内无真实值
+# ---------------------------------------------------------------------------
+parameters:
+  # 镜像仓库与标签
+  BIRDFOLIO_IMAGE_REGISTRY:
+    type: string
+    description: 镜像仓库地址（不含标签），如 registry.example.com/birdfolio/api
+  BIRDFOLIO_COMMIT_SHA:
+    type: string
+    description: 不可变提交 SHA 标签（由 CodeArts 预置变量 ${CI_COMMIT_SHA} 注入）
+  BIRDFOLIO_PREVIOUS_IMAGE:
+    type: string
+    description: 上一成功镜像全标签（回滚用，由部署阶段写入构建产物）
+
+  # 独立 PostgreSQL 测试库 — 不得使用部署库
+  TEST_DATABASE_URL:
+    type: string
+    description: CodeArts Secret — 独立测试库连接串（与部署库隔离）
+
+  # 部署环境变量 — CodeArts Secret 引用，仅变量名
+  DATABASE_URL:
+    type: string
+    description: CodeArts Secret — 部署库连接串（不得用于测试）
+  REDIS_URL:
+    type: string
+    description: CodeArts Secret — DCS Redis 私网地址
+  OBS_ENDPOINT:
+    type: string
+    description: CodeArts Secret — OBS 端点
+  OBS_BUCKET:
+    type: string
+    description: CodeArts Secret — OBS 私有桶名
+  OBS_ACCESS_KEY_ID:
+    type: string
+    description: CodeArts Secret — OBS AccessKey ID
+  OBS_SECRET_ACCESS_KEY:
+    type: string
+    description: CodeArts Secret — OBS SecretAccessKey
+  VISION_API_URL:
+    type: string
+    description: CodeArts Secret — Huawei MaaS Chat Completions URL
+  VISION_API_KEY:
+    type: string
+    description: CodeArts Secret — Huawei MaaS API Key
+  VISION_MODEL:
+    type: string
+    description: CodeArts Secret — 视觉模型名
+  DEPLOY_HOST:
+    type: string
+    description: 容器监听地址（默认 0.0.0.0）
+  DEPLOY_PORT:
+    type: string
+    description: 容器监听端口（默认 8787）
+  DEPLOY_CORS_ORIGIN:
+    type: string
+    description: 明确 CORS 源（禁止 *）
+  DEPLOY_DEMO_HOST:
+    type: string
+    description: Caddy 演示域名
+  DEPLOY_ACME_EMAIL:
+    type: string
+    description: ACME 邮箱
+
+  # ECS 部署目标
+  DEPLOY_SSH_HOST:
+    type: string
+    description: CodeArts Secret — ECS 公网 IP
+  DEPLOY_SSH_USER:
+    type: string
+    description: SSH 用户名
+  DEPLOY_SSH_KEY_SECRET:
+    type: string
+    description: CodeArts Secret — SSH 私钥
+  DEPLOY_SSH_KNOWN_HOSTS_SECRET:
+    type: string
+    description: CodeArts Secret — 经人工核验的 ECS SSH known_hosts 文件
+  DEPLOY_COMPOSE_PATH:
+    type: string
+    description: 远程 docker-compose 目录（默认 /opt/birdfolio）
+
+# ---------------------------------------------------------------------------
+# 阶段 1: server npm ci
+# ---------------------------------------------------------------------------
+steps:
+  stage-1-npm-ci:
+    name: server-npm-ci
+    steps:
+      - run:
+          name: install-server-deps
+          command: |
+            cd server
+            npm ci
+
+# ---------------------------------------------------------------------------
+# 阶段 2: server npm test（要求 PostgreSQL 用例零跳过）
+# ---------------------------------------------------------------------------
+  stage-2-server-test:
+    name: server-test
+    needs: [stage-1-npm-ci]
+    steps:
+      - run:
+          name: run-server-tests
+          command: |
+            cd server
+            # TEST_DATABASE_URL 为独立测试库，由 CodeArts Secret 注入
+            # 要求 PostgreSQL 集成用例零跳过；若 TEST_DATABASE_URL 为空则失败
+            if [ -z "${TEST_DATABASE_URL}" ]; then
+              echo "TEST_DATABASE_URL 未注入，PostgreSQL 用例不可跳过"
+              exit 1
+            fi
+            npm run test:ci
+          # [UI-ONLY] 在界面中将 TEST_DATABASE_URL 关联到 CodeArts Secret
+
+# ---------------------------------------------------------------------------
+# 阶段 3: web npm ci/test/build（仅集成分支具备 web/ 时执行）
+# ---------------------------------------------------------------------------
+  stage-3-web-build:
+    name: web-test-build
+    needs: [stage-2-server-test]
+    steps:
+      - run:
+          name: web-build-or-fail
+          command: |
+            if [ ! -d web ]; then
+              echo "请在 integration/ict-competition 集成分支运行"
+              exit 1
+            fi
+            cd web
+            npm ci
+            npm test
+            npm run build
+          # [UI-ONLY] 配置分支过滤器：仅 integration/ict-competition 触发本阶段
+
+# ---------------------------------------------------------------------------
+# 阶段 4: Docker 镜像构建（不可变提交 SHA 标签）
+# ---------------------------------------------------------------------------
+  stage-4-docker-build:
+    name: docker-build
+    needs: [stage-3-web-build]
+    steps:
+      - run:
+          name: build-and-push-image
+          command: |
+            # 使用不可变提交 SHA 标签，禁止依赖 latest
+            IMAGE_TAG="${BIRDFOLIO_IMAGE_REGISTRY}:${BIRDFOLIO_COMMIT_SHA}"
+            docker build -t "${IMAGE_TAG}" -f server/Dockerfile server
+            docker push "${IMAGE_TAG}"
+          # [UI-ONLY] 在界面中配置 docker registry 凭据关联
+
+# ---------------------------------------------------------------------------
+# 阶段 5: competition 配置检查（server npm run check:release）
+# ---------------------------------------------------------------------------
+  stage-5-competition-check:
+    name: competition-config-check
+    needs: [stage-4-docker-build]
+    steps:
+      - run:
+          name: check-release
+          command: |
+            cd server
+            # 使用 server 的 check:release（环境变量预检），非 ArkTS check-release.mjs
+            # 注入部署环境变量供 check:release 校验
+            export NODE_ENV=production
+            export DEPLOYMENT_PROFILE=competition
+            export DATABASE_PROVIDER=postgres
+            export DATABASE_URL="${DATABASE_URL}"
+            export DATABASE_SSL=true
+            export CACHE_PROVIDER=redis
+            export REDIS_URL="${REDIS_URL}"
+            export MEDIA_STORAGE=obs
+            export OBS_ENDPOINT="${OBS_ENDPOINT}"
+            export OBS_BUCKET="${OBS_BUCKET}"
+            export OBS_ACCESS_KEY_ID="${OBS_ACCESS_KEY_ID}"
+            export OBS_SECRET_ACCESS_KEY="${OBS_SECRET_ACCESS_KEY}"
+            export VISION_PROVIDER=huawei_maas
+            export VISION_API_URL="${VISION_API_URL}"
+            export VISION_API_KEY="${VISION_API_KEY}"
+            export VISION_MODEL="${VISION_MODEL}"
+            export REQUIRE_AUTH=true
+            export HTTPS_PROXY=true
+            export CORS_ORIGIN="${DEPLOY_CORS_ORIGIN}"
+            export DEMO_MODE=false
+            export COMPETITION_DEMO_LOGIN=true
+            export HOST=0.0.0.0
+            export PORT=8787
+            npm run check:release
+          # [UI-ONLY] 将 DEPLOY_* 变量关联到 CodeArts Secret
+
+# ---------------------------------------------------------------------------
+# 阶段 6: PostgreSQL migration（在切换新容器前执行）
+# ---------------------------------------------------------------------------
+  stage-6-db-migrate:
+    name: postgresql-migration
+    needs: [stage-5-competition-check]
+    steps:
+      - run:
+          name: run-migration
+          command: |
+            cd server
+            export NODE_ENV=production
+            export DATABASE_PROVIDER=postgres
+            export DATABASE_URL="${DATABASE_URL}"
+            export DATABASE_SSL=true
+            npm run db:migrate
+          # 不自动回滚数据库 migration（见 runbook 人工回滚章节）
+
+# ---------------------------------------------------------------------------
+# 阶段 7: 部署
+# ---------------------------------------------------------------------------
+  stage-7-deploy:
+    name: deploy
+    needs: [stage-6-db-migrate]
+    steps:
+      - run:
+          name: deploy-to-ecs
+          command: |
+            chmod +x scripts/deploy-competition.sh
+            BIRDFOLIO_IMAGE="${BIRDFOLIO_IMAGE_REGISTRY}:${BIRDFOLIO_COMMIT_SHA}" \
+            BIRDFOLIO_PREVIOUS_IMAGE="${BIRDFOLIO_PREVIOUS_IMAGE}" \
+            DEPLOY_SSH_HOST="${DEPLOY_SSH_HOST}" \
+            DEPLOY_SSH_USER="${DEPLOY_SSH_USER}" \
+            DEPLOY_SSH_KEY_SECRET="${DEPLOY_SSH_KEY_SECRET}" \
+            DEPLOY_SSH_KNOWN_HOSTS_SECRET="${DEPLOY_SSH_KNOWN_HOSTS_SECRET}" \
+            DEPLOY_COMPOSE_PATH="${DEPLOY_COMPOSE_PATH}" \
+            ./scripts/deploy-competition.sh
+          # [UI-ONLY] 配置 SSH 凭据关联到 CodeArts Secret
+
+# ---------------------------------------------------------------------------
+# 阶段 8: /health/live
+# ---------------------------------------------------------------------------
+  stage-8-health-live:
+    name: health-live
+    needs: [stage-7-deploy]
+    steps:
+      - run:
+          name: check-live
+          command: |
+            LIVE_URL="https://${DEPLOY_DEMO_HOST}/health/live"
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              STATUS=$(curl -sf -o /dev/null -w "%{http_code}" "${LIVE_URL}" || true)
+              if [ "${STATUS}" = "200" ]; then
+                echo "health/live OK"
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "health/live 失败"
+            exit 1
+
+# ---------------------------------------------------------------------------
+# 阶段 9: /health/ready
+# ---------------------------------------------------------------------------
+  stage-9-health-ready:
+    name: health-ready
+    needs: [stage-8-health-live]
+    steps:
+      - run:
+          name: check-ready
+          command: |
+            READY_URL="https://${DEPLOY_DEMO_HOST}/health/ready"
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              STATUS=$(curl -sf -o /dev/null -w "%{http_code}" "${READY_URL}" || true)
+              if [ "${STATUS}" = "200" ]; then
+                echo "health/ready OK"
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "health/ready 失败"
+            exit 1
+
+# ---------------------------------------------------------------------------
+# 阶段 10: 失败时回滚上一成功镜像
+# ---------------------------------------------------------------------------
+  stage-10-rollback:
+    name: rollback-on-failure
+    needs: [stage-9-health-ready]
+    # [UI-ONLY] 在界面中配置本阶段为"失败时触发"（CodeArts 条件执行）
+    steps:
+      - run:
+          name: rollback
+          command: |
+            chmod +x scripts/rollback-competition.sh
+            DEPLOY_SSH_HOST="${DEPLOY_SSH_HOST}" \
+            DEPLOY_SSH_USER="${DEPLOY_SSH_USER}" \
+            DEPLOY_SSH_KEY_SECRET="${DEPLOY_SSH_KEY_SECRET}" \
+            DEPLOY_SSH_KNOWN_HOSTS_SECRET="${DEPLOY_SSH_KNOWN_HOSTS_SECRET}" \
+            DEPLOY_COMPOSE_PATH="${DEPLOY_COMPOSE_PATH}" \
+            ./scripts/rollback-competition.sh
+
+# ---------------------------------------------------------------------------
+# 无法仅靠仓库 YAML 完成的 CodeArts 图形界面设置
+# ---------------------------------------------------------------------------
+# [UI-ONLY] 以下设置需在 CodeArts 控制台手动配置：
+#   1. 代码源触发器：绑定仓库分支（integration/ict-competition）
+#   2. Secret 关联：将 DATABASE_URL / REDIS_URL / OBS_* / VISION_* /
+#      TEST_DATABASE_URL / DEPLOY_* / DEPLOY_SSH_KEY_SECRET /
+#      DEPLOY_SSH_KNOWN_HOSTS_SECRET
+#      参数关联到同名 CodeArts Secret
+#   3. Docker Registry 凭据：阶段 4 的 docker push 认证
+#   4. SSH 凭据：阶段 7/10 的 SSH 私钥
+#   5. 条件执行：阶段 10 配置为"仅在前序阶段失败时触发"
+#   6. 通知：构建成功/失败通知到团队渠道
+#   7. 审批人：生产部署前人工审批（如需要）
+#   8. 环境变量 BIRDFOLIO_COMMIT_SHA 由 CodeArts 预置变量 ${CI_COMMIT_SHA} 注入
+#   9. BIRDFOLIO_PREVIOUS_IMAGE 仅用于首次部署或无法检测运行容器时的基线；
+#      正常回滚目标由部署脚本在 ECS 上记录到 previous_image.txt

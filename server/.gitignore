@@ -6,3 +6,5 @@ data/
 *.db-wal
 backups/
 .postgres-data/
+test/fixtures/hard-cases/*
+!test/fixtures/hard-cases/labels.json
