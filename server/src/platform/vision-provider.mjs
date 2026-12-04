@@ -6,7 +6,12 @@ export function createVisionProvider(env, options = {}) {
   const apiKey = String(env.VISION_API_KEY || '').trim();
   const model = String(env.VISION_MODEL || '').trim();
   const fetchImpl = options.fetchImpl || fetch;
+  const now = options.now || Date.now;
   const configured = Boolean(apiUrl && apiKey && model);
+  const healthTtlMs = Math.max(1000, Number(env.VISION_HEALTH_TTL_MS || 300000));
+  const healthFailureTtlMs = Math.max(1000, Number(env.VISION_HEALTH_FAILURE_TTL_MS || 10000));
+  let healthCache = null;
+  let healthCheckInFlight = null;
   return {
     name: providerName === 'huawei_maas' ? 'huawei_maas' : 'openai_compatible',
     modelVersion: model,
@@ -31,6 +36,42 @@ export function createVisionProvider(env, options = {}) {
       if (!response.ok) throw providerError('PROVIDER_ERROR', response.status);
       let payload; try { payload = await response.json(); } catch { throw providerError('PROVIDER_INVALID_JSON'); }
       return { provider: this.name, modelVersion: model, elapsedMs: Date.now() - started, content: payload?.choices?.[0]?.message?.content };
+    },
+    async health() {
+      if (!configured) throw new Error('VISION_PROVIDER_NOT_CONFIGURED');
+      const checkedAt = now();
+      const cachedTtlMs = healthCache?.healthy ? healthTtlMs : healthFailureTtlMs;
+      if (healthCache && checkedAt - healthCache.at < cachedTtlMs) {
+        if (healthCache.healthy) return true;
+        throw new Error(healthCache.error);
+      }
+      if (healthCheckInFlight) return healthCheckInFlight;
+      const check = (async () => {
+        try {
+          const response = await fetchImpl(apiUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(Math.max(1000, Number(env.VISION_HEALTH_TIMEOUT_MS || 3000))),
+            body: JSON.stringify({ model, max_tokens: 1, temperature: 0, messages: [{ role: 'user', content: 'ping' }] })
+          });
+          if (response.status === 401 || response.status === 403) throw new Error('VISION_HEALTH_AUTH');
+          if (response.status === 429) throw new Error('VISION_HEALTH_QUOTA');
+          if (response.status >= 500) throw new Error('VISION_HEALTH_UPSTREAM');
+          if (!response.ok) throw new Error('VISION_HEALTH_UNAVAILABLE');
+          let payload; try { payload = await response.json(); } catch { throw new Error('VISION_HEALTH_INVALID_RESPONSE'); }
+          if (!payload?.choices?.[0]) throw new Error('VISION_HEALTH_INVALID_RESPONSE');
+          healthCache = { at: now(), healthy: true, error: '' };
+          return true;
+        } catch (error) {
+          const message = String(error?.message || error);
+          const isTimeout = String(error?.name || '').includes('Timeout') || message.toLowerCase().includes('timeout') || message.toLowerCase().includes('aborted');
+          const healthError = isTimeout ? 'VISION_HEALTH_TIMEOUT' : (message.startsWith('VISION_HEALTH_') ? message : 'VISION_HEALTH_UNAVAILABLE');
+          healthCache = { at: now(), healthy: false, error: healthError };
+          throw new Error(healthError);
+        }
+      })();
+      healthCheckInFlight = check;
+      try { return await check; } finally { if (healthCheckInFlight === check) healthCheckInFlight = null; }
     }
   };
 }

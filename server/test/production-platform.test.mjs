@@ -12,6 +12,7 @@ import { createObsMediaStorage } from '../src/platform/media-storage.mjs';
 import { createPostgresAdapter } from '../src/platform/postgres.mjs';
 import { migratePostgres } from '../src/platform/postgres-migrations.mjs';
 import { createPersistentRateLimiter } from '../src/platform/rate-limiter.mjs';
+import { createVisionProvider } from '../src/platform/vision-provider.mjs';
 import { protectCommunityLocation, protectObservationLocation } from '../src/privacy/location-policy.mjs';
 import { createBirdfolioServer } from '../src/server.mjs';
 
@@ -116,6 +117,129 @@ test('liveness succeeds while readiness fails closed on dependency failure', asy
   try {
     assert.equal((await fetch(`${origin}/health/live`)).status, 200);
     const ready = await fetch(`${origin}/health/ready`); assert.equal(ready.status, 503); assert.equal((await ready.json()).error, 'DEPENDENCY_UNAVAILABLE');
+  } finally { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); }
+});
+
+const maasEnv = () => ({ VISION_PROVIDER: 'huawei_maas', VISION_API_URL: 'https://maas.example/v1/chat/completions', VISION_API_KEY: 'secret', VISION_MODEL: 'vision-model' });
+const okResponse = () => ({ status: 200, ok: true, async json() { return { choices: [{ message: { content: '[]' } }] }; } });
+
+test('MaaS health succeeds on 200 with choices', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => okResponse() });
+  assert.equal(await provider.health(), true);
+});
+
+test('MaaS health fails on 401', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => ({ status: 401, ok: false }) });
+  await assert.rejects(provider.health(), /VISION_HEALTH_AUTH/);
+});
+
+test('MaaS health fails on 403', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => ({ status: 403, ok: false }) });
+  await assert.rejects(provider.health(), /VISION_HEALTH_AUTH/);
+});
+
+test('MaaS health fails on 429', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => ({ status: 429, ok: false }) });
+  await assert.rejects(provider.health(), /VISION_HEALTH_QUOTA/);
+});
+
+test('MaaS health fails on 5xx', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => ({ status: 503, ok: false }) });
+  await assert.rejects(provider.health(), /VISION_HEALTH_UPSTREAM/);
+});
+
+test('MaaS health fails on timeout', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => { const error = new Error('aborted'); error.name = 'TimeoutError'; throw error; } });
+  await assert.rejects(provider.health(), /VISION_HEALTH/);
+});
+
+test('MaaS health fails on invalid response without choices', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => ({ status: 200, ok: true, async json() { return { choices: [] }; } }) });
+  await assert.rejects(provider.health(), /VISION_HEALTH_INVALID_RESPONSE/);
+});
+
+test('MaaS health fails on invalid JSON', async () => {
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => ({ status: 200, ok: true, async json() { throw new Error('bad json'); } }) });
+  await assert.rejects(provider.health(), /VISION_HEALTH_INVALID_RESPONSE/);
+});
+
+test('MaaS health caches result to avoid repeated MaaS calls', async () => {
+  let calls = 0;
+  const env = { ...maasEnv(), VISION_HEALTH_TTL_MS: '30000' };
+  const provider = createVisionProvider(env, { fetchImpl: async () => { calls += 1; return okResponse(); } });
+  assert.equal(await provider.health(), true);
+  assert.equal(await provider.health(), true);
+  assert.equal(calls, 1);
+});
+
+test('MaaS health cache revalidates after TTL', async () => {
+  let calls = 0;
+  let currentTime = 1000;
+  const env = { ...maasEnv(), VISION_HEALTH_TTL_MS: '1000' };
+  const provider = createVisionProvider(env, { now: () => currentTime, fetchImpl: async () => { calls += 1; return okResponse(); } });
+  assert.equal(await provider.health(), true);
+  currentTime += 1001;
+  assert.equal(await provider.health(), true);
+  assert.equal(calls, 2);
+});
+
+test('MaaS health coalesces concurrent checks', async () => {
+  let calls = 0;
+  const provider = createVisionProvider(maasEnv(), { fetchImpl: async () => { calls += 1; await new Promise(resolve => setTimeout(resolve, 10)); return okResponse(); } });
+  assert.deepEqual(await Promise.all([provider.health(), provider.health(), provider.health()]), [true, true, true]);
+  assert.equal(calls, 1);
+});
+
+test('MaaS health cache propagates failure without repeated calls', async () => {
+  let calls = 0;
+  const env = { ...maasEnv(), VISION_HEALTH_TTL_MS: '30000' };
+  const provider = createVisionProvider(env, { fetchImpl: async () => { calls += 1; return { status: 429, ok: false }; } });
+  await assert.rejects(provider.health(), /VISION_HEALTH_QUOTA/);
+  await assert.rejects(provider.health(), /VISION_HEALTH_QUOTA/);
+  assert.equal(calls, 1);
+});
+
+test('MaaS health fails when provider is not configured', async () => {
+  const provider = createVisionProvider({});
+  await assert.rejects(provider.health(), /VISION_PROVIDER_NOT_CONFIGURED/);
+});
+
+test('readiness returns 503 when MaaS health fails', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'birdfolio-maas-health-'));
+  const visionProvider = { name: 'huawei_maas', modelVersion: 'test', configured: true, async identify() { return { provider: 'huawei_maas', modelVersion: 'test', elapsedMs: 0, content: '[]' }; }, async health() { throw new Error('VISION_HEALTH_AUTH'); } };
+  const server = createBirdfolioServer({ dataDir: dir, databasePath: join(dir, 'health.db'), visionProvider, scheduleMediaCleanupImpl: () => () => {} });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const ready = await fetch(`${origin}/health/ready`);
+    assert.equal(ready.status, 503);
+    assert.equal((await ready.json()).error, 'DEPENDENCY_UNAVAILABLE');
+  } finally { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('readiness returns 200 with vision name when all dependencies including MaaS are healthy', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'birdfolio-maas-ok-'));
+  const visionProvider = { name: 'huawei_maas', modelVersion: 'test', configured: true, async identify() { return { provider: 'huawei_maas', modelVersion: 'test', elapsedMs: 0, content: '[]' }; }, async health() { return true; } };
+  const server = createBirdfolioServer({ dataDir: dir, databasePath: join(dir, 'health.db'), visionProvider, scheduleMediaCleanupImpl: () => () => {} });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const ready = await fetch(`${origin}/health/ready`);
+    assert.equal(ready.status, 200);
+    const body = await ready.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.vision, 'huawei_maas');
+  } finally { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('readiness 503 does not expose API key or upstream response', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'birdfolio-maas-redact-'));
+  const visionProvider = { name: 'huawei_maas', modelVersion: 'test', configured: true, async identify() { return { provider: 'huawei_maas', modelVersion: 'test', elapsedMs: 0, content: '[]' }; }, async health() { throw new Error('VISION_HEALTH_AUTH'); } };
+  const server = createBirdfolioServer({ dataDir: dir, databasePath: join(dir, 'health.db'), visionProvider, scheduleMediaCleanupImpl: () => () => {} });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const ready = await fetch(`${origin}/health/ready`);
+    const body = await ready.json();
+    const serialized = JSON.stringify(body);
+    for (const secret of ['secret', 'VISION_API_KEY', 'maas.example', 'Bearer']) assert.doesNotMatch(serialized, new RegExp(secret));
   } finally { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); }
 });
 
