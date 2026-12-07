@@ -30,6 +30,7 @@ export struct SettingsView {
   @BuilderParam onBack: () => void;
   @BuilderParam onSaveBackend: () => void;
   @BuilderParam onRetrySync: () => void;
+  @BuilderParam onDemoLogin: () => void;
   @BuilderParam onRequestCode: () => void;
   @BuilderParam onLogin: () => void;
   @BuilderParam onExportData: () => void;
@@ -84,6 +85,15 @@ export struct SettingsView {
           this.Section('账号与云同步', this.authMode === 'authenticated' ? '已登录' : '游客模式')
           if (this.authMode === 'guest') {
             Text('登录后可同步观察记录、发布社区内容并跨设备恢复。未登录也可以完整使用本地记录、地图和手账。').fontSize(12).fontColor(MUTED).lineHeight(19).width('100%')
+            Button(this.authLoading ? '正在登录…' : '比赛体验登录')
+              .enabled(!this.authLoading)
+              .width('100%')
+              .height(46)
+              .fontColor(WHITE)
+              .backgroundColor(GREEN)
+              .borderRadius(8)
+              .onClick(() => this.onDemoLogin())
+            Text('比赛环境专用，将创建临时隔离账号，无需邮箱验证码。').fontSize(12).fontColor(MUTED).lineHeight(19).width('100%')
             TextInput({ text: this.authEmail, placeholder: '邮箱地址' }).height(46).fontColor(INK).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8).onChange((value: string) => this.authEmail = value)
             Row({ space: 8 }) {
               TextInput({ text: this.authCode, placeholder: '6 位验证码' }).layoutWeight(1).height(46).fontColor(INK).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8).onChange((value: string) => this.authCode = value)
@@ -91,7 +101,7 @@ export struct SettingsView {
             }.width('100%')
             Button(this.authLoading ? '正在登录…' : '邮箱验证码登录').enabled(!this.authLoading).width('100%').height(46).fontColor(WHITE).backgroundColor(GREEN).borderRadius(8).onClick(() => this.onLogin())
           } else {
-            Text('当前账号：' + this.authEmail).fontSize(13).fontColor(INK).width('100%')
+            Text('当前账号：' + (this.authEmail.length > 0 ? this.authEmail : '比赛体验用户')).fontSize(13).fontColor(INK).width('100%')
             Button('导出云端个人数据').enabled(!this.authLoading).width('100%').height(44).fontColor(GREEN).backgroundColor(GREEN_SOFT).borderRadius(8).onClick(() => this.onExportData())
             Button('退出登录').enabled(!this.authLoading).width('100%').height(44).fontColor(INK).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8).onClick(() => this.onLogout())
             Button('删除云端账号').enabled(!this.authLoading).width('100%').height(44).fontColor(RED).backgroundColor(WHITE).border({ width: 1, color: RED }).borderRadius(8).onClick(() => this.onDeleteAccount())

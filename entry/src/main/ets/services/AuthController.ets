@@ -62,6 +62,12 @@ export class AuthController {
     return session;
   }
 
+  async createDemoSession(): Promise<AuthSession> {
+    const session = await new ApiService(this.backendUrl).createDemoSession();
+    if (!await AuthStorage.save(this.context, session)) throw new Error('本地会话保存失败');
+    return session;
+  }
+
   async logout(): Promise<boolean> {
     if (this.session !== null) {
       try {

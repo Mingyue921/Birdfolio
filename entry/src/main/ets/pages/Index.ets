@@ -369,18 +369,44 @@ struct Index {
     this.authLoading = true;
     try {
       const session = await new AuthController(this.context, this.backendUrl).verify({ email: email, code: code });
-      this.authSession = session;
-      this.authMode = 'authenticated';
-      this.authEmail = session.email;
+      await this.acceptAuthSession(session, '已登录，可开启云同步');
       this.authCode = '';
-      this.authMessage = '已登录，可开启云同步';
-      this.toast = '登录成功';
-      await this.checkBackend();
-      await this.processSyncQueue();
     } catch (error) {
       this.authMessage = '登录失败：' + this.networkError(error);
     }
     this.authLoading = false;
+  }
+
+  private async loginCompetitionDemo(): Promise<void> {
+    if (this.authLoading) return;
+    this.authLoading = true;
+    this.authMessage = '正在创建比赛体验账号…';
+    try {
+      const session = await new AuthController(this.context, this.backendUrl).createDemoSession();
+      await this.acceptAuthSession(session, '比赛体验登录成功，可开始识鸟和云同步');
+    } catch (error) {
+      const failure = error as ApiServiceError;
+      const code = (failure.errorCode || '').toUpperCase();
+      if (code === 'DEMO_LOGIN_DISABLED') {
+        this.authMessage = '登录失败：比赛体验登录未开启，请确认连接的是比赛环境后端';
+      } else if (code === 'AUTH_RATE_LIMITED' || code === 'RATE_LIMITED' || code === 'HTTP_429') {
+        this.authMessage = '登录失败：体验账号创建过于频繁，请稍后再试';
+      } else {
+        this.authMessage = '登录失败：' + this.networkError(error);
+      }
+    }
+    this.authLoading = false;
+  }
+
+  private async acceptAuthSession(session: AuthSession, message: string): Promise<void> {
+    this.authSession = session;
+    this.authMode = 'authenticated';
+    this.authEmail = session.email;
+    if (session.displayName && session.displayName.length > 0) this.displayName = session.displayName;
+    this.authMessage = message;
+    this.toast = '登录成功';
+    await this.checkBackend();
+    await this.processSyncQueue();
   }
 
   private async logoutAccount(): Promise<void> {
@@ -1663,6 +1689,7 @@ struct Index {
             onBack: () => this.page = AppRoute.home(),
             onSaveBackend: () => this.saveBackendUrl(),
             onRetrySync: () => { this.checkBackend().then(() => this.processSyncQueue()) },
+            onDemoLogin: () => this.loginCompetitionDemo(),
             onRequestCode: () => this.requestLoginCode(),
             onLogin: () => this.verifyLoginCode(),
             onExportData: () => this.exportAccountData(),

@@ -249,6 +249,14 @@ export class ApiService {
     return session;
   }
 
+  async createDemoSession(): Promise<AuthSession> {
+    const payload: EmptyPayload = {};
+    const raw = await this.request<RawAuthSession>('/api/auth/demo-session', http.RequestMethod.POST, payload, 20000);
+    const session = ApiService.normalizeSession(raw);
+    this.setAccessToken(session.accessToken);
+    return session;
+  }
+
   async refreshSession(refreshToken: string): Promise<AuthSession> {
     const input: AuthRefreshInput = { refreshToken: refreshToken };
     const raw = await this.request<RawAuthSession>('/api/auth/refresh', http.RequestMethod.POST, input, 20000);
