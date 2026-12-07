@@ -64,6 +64,23 @@ test('competition shortcut is unavailable outside the competition profile', asyn
   finally { await new Promise(resolve => server.close(resolve)); }
 });
 
+test('competition demo rate limit separates clients behind the trusted HTTPS proxy', async () => {
+  const cache = createMemoryCache();
+  const env = { DEPLOYMENT_PROFILE: 'competition', COMPETITION_DEMO_LOGIN: 'true', HTTPS_PROXY: 'true', DEMO_LOGIN_HOURLY_LIMIT: '1', DEMO_MODE: 'false' };
+  const { server, origin } = await listening({ cache, env });
+  try {
+    const firstClient = { 'x-forwarded-for': '198.51.100.10' };
+    const secondClient = { 'x-forwarded-for': '198.51.100.11' };
+    const first = await request(origin, '/api/auth/demo-session', { method: 'POST', headers: firstClient, body: '{}' });
+    const limited = await request(origin, '/api/auth/demo-session', { method: 'POST', headers: firstClient, body: '{}' });
+    const second = await request(origin, '/api/auth/demo-session', { method: 'POST', headers: secondClient, body: '{}' });
+    assert.equal(first.response.status, 200);
+    assert.equal(limited.response.status, 429);
+    assert.equal(limited.body.error, 'RATE_LIMITED');
+    assert.equal(second.response.status, 200);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
 test('expired competition accounts and isolated records are removed together', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'birdfolio-demo-cleanup-')); roots.push(dir);
   const { openDatabase } = await import('../src/database.mjs'); const db = openDatabase(join(dir, 'cleanup.db'), { seed: false });
