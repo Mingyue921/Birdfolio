@@ -4,6 +4,7 @@ import { asset } from '@kit.AssetStoreKit';
 import { util } from '@kit.ArkTS';
 import { AuthSession } from '../models/BetaModels';
 import { AuthSessionPolicy } from './AuthSessionPolicy';
+import { SafeLogger } from './SafeLogger';
 
 const STORE_NAME = 'birdfolio_auth';
 const SESSION_KEY = 'session';
@@ -38,15 +39,20 @@ export class AssetSessionStore implements SecureSessionStore {
 
   async save(value: string): Promise<boolean> {
     try {
-      if (!await this.clear()) return false;
+      if (!await this.clear()) {
+        SafeLogger.error('BirdfolioAuthStorage', 'asset_clear_before_save_failed');
+        return false;
+      }
       const attributes: asset.AssetMap = new Map<asset.Tag, asset.Value>();
       attributes.set(asset.Tag.ALIAS, this.bytes(SESSION_ALIAS));
       attributes.set(asset.Tag.SECRET, this.bytes(value));
       attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
       attributes.set(asset.Tag.IS_PERSISTENT, false);
       await asset.add(attributes);
+      SafeLogger.info('BirdfolioAuthStorage', 'asset_save_succeeded');
       return true;
     } catch (_error) {
+      SafeLogger.error('BirdfolioAuthStorage', 'asset_save_failed');
       return false;
     }
   }
@@ -55,9 +61,15 @@ export class AssetSessionStore implements SecureSessionStore {
     try {
       const query: asset.AssetMap = new Map<asset.Tag, asset.Value>();
       query.set(asset.Tag.ALIAS, this.bytes(SESSION_ALIAS));
+      query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ATTRIBUTES);
+      query.set(asset.Tag.RETURN_LIMIT, 1);
+      if ((await asset.query(query)).length === 0) return true;
+      query.delete(asset.Tag.RETURN_TYPE);
+      query.delete(asset.Tag.RETURN_LIMIT);
       await asset.remove(query);
       return true;
     } catch (_error) {
+      SafeLogger.error('BirdfolioAuthStorage', 'asset_clear_failed');
       return false;
     }
   }
@@ -102,9 +114,13 @@ export class AuthStorage {
     if (!normalized) return false;
     const saved = await secureStore.save(JSON.stringify(normalized));
     if (!saved) return false;
-    if (await AuthStorage.removeLegacy(context)) return true;
-    await secureStore.clear();
-    return false;
+    // Secure storage is authoritative. If legacy Preferences cleanup is
+    // temporarily unavailable, keep the valid secure session and retry the
+    // cleanup on the next successful load instead of deleting the new login.
+    if (!await AuthStorage.removeLegacy(context)) {
+      SafeLogger.warn('BirdfolioAuthStorage', 'legacy_cleanup_deferred');
+    }
+    return true;
   }
 
   static async clear(context: common.UIAbilityContext, secureStore: SecureSessionStore = new AssetSessionStore()): Promise<boolean> {
