@@ -11,6 +11,9 @@ export class JournalWebBridge {
   private finishExportHandler: (exportId: string, title: string, page: number, requestId: string) => void;
   private eventHandler: (message: string) => void;
 
+  private photoHandler: (id: string, requestId: string) => void;
+  requestPhoto(id: string, requestId: string): void { this.photoHandler(id, requestId); }
+
   constructor(
     saveHandler: (payload: string, pageIndex: number, revision: number, requestId: string) => void,
     closeHandler: (requestId: string) => void,
@@ -19,7 +22,8 @@ export class JournalWebBridge {
     readImageHandler: (uri: string) => Promise<string>,
     exportChunkHandler: (exportId: string, chunk: string, reset: boolean) => void,
     finishExportHandler: (exportId: string, title: string, page: number, requestId: string) => void,
-    eventHandler: (message: string) => void
+    eventHandler: (message: string) => void,
+    photoHandler: (id: string, requestId: string) => void
   ) {
     this.saveHandler = saveHandler;
     this.closeHandler = closeHandler;
@@ -29,6 +33,7 @@ export class JournalWebBridge {
     this.exportChunkHandler = exportChunkHandler;
     this.finishExportHandler = finishExportHandler;
     this.eventHandler = eventHandler;
+    this.photoHandler = photoHandler;
   }
 
   saveBook(payload: string, pageIndex: number, revision: number, requestId: string): void { this.saveHandler(payload, pageIndex, revision, requestId); }
@@ -52,7 +57,8 @@ export struct JournalEditorWebView {
     async (_uri: string) => '',
     (_exportId: string, _chunk: string, _reset: boolean) => {},
     (_exportId: string, _title: string, _page: number, _requestId: string) => {},
-    (_message: string) => {}
+    (_message: string) => {},
+    (_id: string, _requestId: string) => {}
   );
   @Link needsProxyReload: boolean;
   @BuilderParam onSelectFile: (result: FileSelectorResult) => void;
@@ -73,7 +79,7 @@ export struct JournalEditorWebView {
           this.controller.registerJavaScriptProxy(
             this.bridge,
             'BirdfolioNative',
-            ['requestCloseEditor', 'deleteBook', 'saveBook', 'exportImageChunk', 'finishExportImage', 'reportEditorEvent'],
+            ['requestPhoto', 'requestCloseEditor', 'deleteBook', 'saveBook', 'exportImageChunk', 'finishExportImage', 'reportEditorEvent'],
             ['pickImage', 'readImage']
           );
           this.needsProxyReload = true;

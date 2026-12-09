@@ -1,4 +1,8 @@
 export interface BirdSpecies {
+  avibaseId?: string;
+  englishName?: string;
+  order?: string;
+  family?: string;
   id: string;
   name: string;
   scientificName: string;

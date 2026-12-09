@@ -23,7 +23,11 @@ export class JournalService {
       JournalService.element(base + '-meta', 'text', 70, 145, 580, 50, observation.observedAt + ' · ' + observation.placeName, 2, metaStyle, 'meta', '日期与地点'),
       JournalService.element(base + '-obs', 'observation', 70, 700, 580, 190, observation.id, 4, noteStyle, 'observation', '观察信息')
     ];
-    if (observation.photos.length > 0) elements.push(JournalService.element(base + '-photo', 'image', 70, 210, 580, 450, observation.photos[0], 3, { opacity: 1, borderRadius: 12, imageFit: 'contain' }, 'photo', '观察照片'));
+    if (observation.photos.length > 0) {
+      const photo = JournalService.element(base + '-photo', 'image', 70, 210, 580, 450, observation.photos[0], 3, { opacity: 1, borderRadius: 12, imageFit: 'contain' }, 'photo', '观察照片');
+      photo.assetId = observation.photoAssetIds?.[0];
+      elements.push(photo);
+    }
     return { id: 'page-' + base, elements: JournalService.normalizeLayers(elements), backgroundColor: '#FFFEFA', updatedAt: Date.now().toString() };
   }
 

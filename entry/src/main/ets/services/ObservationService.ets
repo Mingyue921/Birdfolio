@@ -144,7 +144,7 @@ export class ObservationService {
       audioNote: input.audioNote,
       note: input.note,
       fuzzyLocation: input.fuzzyLocation,
-      createdAt: '刚刚',
+      createdAt: new Date(Number(now)).toISOString(),
       behaviors: input.behaviors ? input.behaviors : [],
       updatedAt: now,
       locationSource: hasCoordinates ? (input.locationSource || 'current') : 'none'

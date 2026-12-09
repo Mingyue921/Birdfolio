@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { buildCatalog } from '../../catalog/catalog.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-export const speciesCatalog = JSON.parse(readFileSync(join(here, '..', '..', 'catalog', 'birds.zh-CN.json'), 'utf8'));
+export const speciesCatalog = buildCatalog(process.env.DEPLOYMENT_PROFILE === 'competition' ? 'competition' : 'base');
 
 function key(value) {
   return String(value || '').trim().toLocaleLowerCase('en-US');

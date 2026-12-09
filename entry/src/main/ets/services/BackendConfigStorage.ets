@@ -1,8 +1,7 @@
-import { common } from '@kit.AbilityKit';
-import { preferences } from '@kit.ArkData';
+import fs from '@ohos.file.fs';
+import { SafeLogger } from './SafeLogger';
 
-const STORE_NAME = 'birdfolio_backend';
-const URL_KEY = 'baseUrl';
+const FILE_NAME = 'birdfolio-backend-url.txt';
 const DEFAULT_URL = 'http://127.0.0.1:8787';
 
 export class BackendConfigStorage {
@@ -15,26 +14,35 @@ export class BackendConfigStorage {
     return cleaned;
   }
 
-  static async load(context: common.UIAbilityContext): Promise<string> {
+  static async load(storageDir: string): Promise<string> {
     try {
-      const store = await preferences.getPreferences(context, { name: STORE_NAME });
-      const value = await store.get(URL_KEY, DEFAULT_URL);
-      return typeof value === 'string' && BackendConfigStorage.normalize(value).length > 0 ? BackendConfigStorage.normalize(value) : DEFAULT_URL;
+      if (storageDir.length === 0) throw new Error('STORAGE_DIR_MISSING');
+      const value = fs.readTextSync(storageDir + '/' + FILE_NAME);
+      SafeLogger.info('BirdfolioBackendStorage', 'load_succeeded');
+      return BackendConfigStorage.normalize(value).length > 0 ? BackendConfigStorage.normalize(value) : DEFAULT_URL;
     } catch (_error) {
+      SafeLogger.info('BirdfolioBackendStorage', 'load_default');
       return DEFAULT_URL;
     }
   }
 
-  static async save(context: common.UIAbilityContext, value: string): Promise<boolean> {
+  static async save(storageDir: string, value: string): Promise<boolean> {
     const normalized = BackendConfigStorage.normalize(value);
-    if (normalized.length === 0) return false;
+    if (normalized.length === 0 || storageDir.length === 0) return false;
+    let file: fs.File | undefined = undefined;
     try {
-      const store = await preferences.getPreferences(context, { name: STORE_NAME });
-      await store.put(URL_KEY, normalized);
-      await store.flush();
+      file = fs.openSync(storageDir + '/' + FILE_NAME,
+        fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, normalized);
+      SafeLogger.info('BirdfolioBackendStorage', 'save_succeeded');
       return true;
     } catch (_error) {
+      SafeLogger.error('BirdfolioBackendStorage', 'save_failed');
       return false;
+    } finally {
+      if (file !== undefined) {
+        try { fs.closeSync(file.fd); } catch (_closeError) {}
+      }
     }
   }
 }

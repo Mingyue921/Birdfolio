@@ -91,3 +91,20 @@ test('expired competition accounts and isolated records are removed together', a
   const result = await cleanupExpiredDemoAccounts(db, { now, storage: { async deleteObject() { return true; } } });
   assert.equal(result.removed, 1); assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users WHERE id=?').get('expired-demo').count, 0); assert.equal(db.prepare('SELECT COUNT(*) AS count FROM observations WHERE user_id=?').get('expired-demo').count, 0); db.close();
 });
+
+test('vision provider receives only the supplied capture context before generating candidates', async () => {
+  const provider = createVisionProvider({ VISION_API_URL: 'https://vision.invalid', VISION_API_KEY: 'test', VISION_MODEL: 'test' }, {
+    fetchImpl: async (_url, options) => {
+      const content = JSON.parse(options.body).messages[0].content;
+      sent.push(content.filter(item => item.type === 'text').map(item => item.text).join(' '));
+      return { status: 200, ok: true, json: async () => ({ choices: [{ message: { content: '[]' } }] }) };
+    }
+  });
+  const sent = [];
+  for (const [placeName, observedAt] of [['广东省', ''], ['', '2020-05-01'], ['', '']]) {
+    await provider.identify({ imageBase64: 'test', placeName, observedAt });
+  }
+  assert.match(sent[0], /广东省/);
+  assert.match(sent[1], /2020-05-01/);
+  assert.doesNotMatch(sent[2], /拍摄资料/);
+});

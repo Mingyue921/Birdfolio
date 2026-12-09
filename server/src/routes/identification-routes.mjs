@@ -20,8 +20,8 @@ export async function handleIdentificationRoutes(ctx) {
     if (mediaId) { if (!authenticated) throw new Error('AUTH_REQUIRED'); const media = await getMedia(db, mediaStorage, mediaId, userId); if (!media) throw new Error('MEDIA_NOT_FOUND'); imageBase64 = `data:${media.row.mime_type};base64,${media.buffer.toString('base64')}`; }
     if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(imageBase64) || imageBase64.length > Math.ceil(MAX_MEDIA_BYTES * 1.5)) throw new Error('INVALID_IMAGE');
     const created = Date.now(); const identifyId = `identify-${created}-${randomBytes(6).toString('hex')}`; const started = Date.now();
-    const coarseContext = `${String(input.placeName || '').trim().slice(0, 40)}|${String(input.observedAt || '').slice(0, 7)}|${String(input.habitat || '').slice(0, 30)}`;
-    const cacheKey = `identify:${createHash('sha256').update(imageBase64).update('|').update(coarseContext).digest('hex')}`;
+    const coarseContext = `${String(input.placeName || '').trim().slice(0, 40)}|${String(input.observedAt || '').slice(0, 10)}|${String(input.habitat || '').slice(0, 30)}`;
+    const cacheKey = `identify:v2:${createHash('sha256').update(imageBase64).update('|').update(coarseContext).digest('hex')}`;
     let result; let cacheHit = false;
     try { const cached = await cache?.get(cacheKey); if (cached) { result = JSON.parse(cached); cacheHit = true; } } catch { /* cache failures must not block model calls */ }
     if (!result) {

@@ -66,19 +66,23 @@ function commercialImage(media = []) {
   return { imageUrl: '', imageCreator: '', imageLicense: '', imageSourceUrl: '' };
 }
 
-function birdItem(source, media = source?.media) {
+function birdItem(source, media = source?.media, query = '') {
   const key = Number(source?.speciesKey || source?.key || source?.usageKey || 0);
   const scientificName = String(source?.species || source?.canonicalName || source?.scientificName || '').trim();
   if (!key || !scientificName) return null;
   const local = localNames.get(scientificName);
+  const vernacular = Array.isArray(source?.vernacularNames) ? source.vernacularNames : [];
+  const chinese = vernacular.filter(v => /^(zh|zho|chi)(-|$)/i.test(v.language || '') || /[㐀-鿿]/u.test(v.vernacularName || ''))
+    .map(v => v.vernacularName).filter(Boolean);
+  const preferred = chinese.find(name => name === query) || chinese[0];
   const image = commercialImage(media);
   const region = String(source?.stateProvince || source?.country || 'GBIF 全球记录');
   return {
     id: local?.id || `gbif-${key}`,
     gbifKey: key,
-    name: local?.name || String(source?.vernacularName || scientificName),
+    name: local?.name || preferred || String(source?.vernacularName || scientificName),
     scientificName,
-    aliases: [],
+    aliases: [...new Set(chinese)],
     category: String(source?.family || 'Aves'),
     description: '来自 GBIF 的开放物种与出现记录；分类、地点和媒体授权以来源页为准。',
     regions: [region],
@@ -157,7 +161,7 @@ async function searchBirds(query, limit, fetchImpl) {
       const occurrence = await gbifJson(`/occurrence/search?${occurrenceParams}`, fetchImpl).catch(() => ({ results: [] }));
       media = (occurrence.results || []).flatMap(item => item.media || []);
     }
-    return birdItem(candidate, media);
+    return birdItem(candidate, media, query);
   })).then(items => items.filter(Boolean));
 }
 
@@ -166,7 +170,7 @@ export async function searchGbifBirds(options = {}) {
   const limit = Math.min(30, Math.max(6, Number(options.limit) || 20));
   const fetchImpl = options.fetchImpl || fetch;
   const cachePath = options.cachePath || '';
-  const cacheKey = `${query.toLowerCase()}|${limit}`;
+  const cacheKey = `names-v2|${query.toLowerCase()}|${limit}`;
   const cached = cache.get(cacheKey) || readPersistentCache(cachePath, cacheKey);
   if (cached && Date.now() - cached.createdAt < CACHE_TTL_MS) return cached.value;
 

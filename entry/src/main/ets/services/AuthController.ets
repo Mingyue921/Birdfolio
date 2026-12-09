@@ -19,11 +19,11 @@ export interface RestoredAuthSession {
  * responsible for network calls and durable session state.
  */
 export class AuthController {
-  private readonly context: common.UIAbilityContext;
+  private readonly context: common.Context;
   private readonly backendUrl: string;
   private readonly session: AuthSession | null;
 
-  constructor(context: common.UIAbilityContext, backendUrl: string, session: AuthSession | null = null) {
+  constructor(context: common.Context, backendUrl: string, session: AuthSession | null = null) {
     this.context = context;
     this.backendUrl = backendUrl;
     this.session = session;

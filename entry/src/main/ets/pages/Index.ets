@@ -10,6 +10,7 @@ import picker from '@ohos.file.picker';
 import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { INITIAL_OBSERVATIONS, SPECIES } from '../data/BirdSeedData';
+import { guideCover } from '../data/GuideCovers';
 import { catalogSpeciesImage } from '../data/BirdImageMap.generated';
 import { BirdSpecies, Observation, ObservationInput, JournalBook, JournalPage, JournalElement, JournalElementStyle, BackendStatus, CommunityPost, PostComment, PostDraft, CreatePostInput, IdentificationCandidate, IdentificationResult, SpeciesCatalogResult, UserProfile, HealthResult } from '../models/BirdModels';
 import { AppRoute } from '../models/AppRoute';
@@ -27,6 +28,9 @@ import { MigrationPlanningView } from '../components/pages/MigrationPlanningView
 import { NotificationsPlanningView } from '../components/pages/NotificationsPlanningView';
 import { ProductDetailView } from '../components/pages/ProductDetailView';
 import { ProfileEditView } from '../components/pages/ProfileEditView';
+import { MediaAssetService } from '../media/MediaAssetService';
+import { BirdCrop, preparePhoto } from '../services/IdentificationPhoto';
+import { IdentificationPrepareView } from '../components/pages/IdentificationPrepareView';
 import { IdentificationResultView } from '../components/pages/IdentificationResultView';
 import { SettingsView } from '../components/pages/SettingsView';
 import { HomeView } from '../components/pages/HomeView';
@@ -61,7 +65,6 @@ import { AuthController } from '../services/AuthController';
 import { LocalDataCleanupService } from '../services/LocalDataCleanupService';
 import { SafeLogger } from '../services/SafeLogger';
 import { IdentificationPolicy } from '../services/IdentificationPolicy';
-import { AbilityContextHolder } from '../entryability/EntryAbility';
 
 const BG = '#F9FAF7';
 const WHITE = '#FFFFFF';
@@ -103,22 +106,14 @@ interface ProfilePhotoItem {
 @Entry
 @Component
 struct Index {
-  private get context(): common.UIAbilityContext {
-    // Primary: the UIAbilityContext captured in EntryAbility.onCreate is
-    // always bound to the live ability. Empirically getHostContext() can
-    // return a context that preferences.getPreferences() rejects with 401
-    // ("failed to get current ability"), so it is only a fallback.
-    const holder = AbilityContextHolder.get();
-    if (holder) return holder;
-    const host = this.getUIContext().getHostContext();
-    if (host) {
-      SafeLogger.warn('BirdfolioApp', 'holder_missing_using_host_context');
-      return host as common.UIAbilityContext;
-    }
-    // Never expected: onCreate runs before any page loads. Callers treat a
-    // missing context as a failed save and surface an honest retry toast.
-    SafeLogger.error('BirdfolioApp', 'no_context_available');
-    return {} as common.UIAbilityContext;
+  private abilityContext(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+  private storageContext(): common.Context {
+    return this.abilityContext();
+  }
+  private storageDir(): string {
+    return this.abilityContext().filesDir;
   }
   @State tab: string = 'home';
   @State page: AppRoute = AppRoute.home();
@@ -135,7 +130,10 @@ struct Index {
   @State liked: boolean = false;
   @State toast: string = '';
   @State communityMode: string = '发现';
-  @State guideMode: string = '附近常见';
+  @State guideMode: string = '常见鸟精选';
+  @State guideFamily: string = '';
+  @State guideFamilies: string[] = [];
+  private offlineGuide: BirdSpecies[] = SPECIES;
   @State profileMode: string = '作品';
   @State shopMode: string = '数字素材';
   @State shopCategory: string = '精选';
@@ -186,6 +184,14 @@ struct Index {
   @State publishing: boolean = false;
   @State commentDraft: string = '';
   @State identificationCandidates: IdentificationCandidate[] = [];
+  private identificationEpoch: number = 0;
+  @State photoCrop: BirdCrop = new BirdCrop();
+  @State captureRegion: string = '';
+  @State captureDate: string = '';
+  @State recordDate: string = '';
+  @State photoPreview: string = '';
+  @State photoAspect: number = 1;
+  @State photoError: string = '';
   @State identificationMode: string = 'unavailable';
   @State identificationWarning: string = '';
   @State identificationFailureTitle: string = '';
@@ -226,7 +232,8 @@ struct Index {
     (uri: string) => this.readJournalImage(uri),
     (exportId: string, chunk: string, reset: boolean) => this.receiveJournalWebExportChunk(exportId, chunk, reset),
     (exportId: string, title: string, page: number, requestId: string) => this.finishJournalWebExport(exportId, title, page, requestId),
-    (_message: string) => SafeLogger.info('BirdfolioJournal', 'editor_event')
+    (_message: string) => SafeLogger.info('BirdfolioJournal', 'editor_event'),
+    (elementId: string, requestId: string) => this.sendJournalPhoto(elementId, requestId)
   );
 
   aboutToAppear(): void {
@@ -238,7 +245,7 @@ struct Index {
   }
 
   private async loadMapPrivacy(): Promise<void> {
-    const agreed = await MapPrivacyStorage.load(this.context);
+    const agreed = await MapPrivacyStorage.load(this.abilityContext());
     Privacy.setUserAgreePrivacy(agreed);
     this.mapPrivacyAgreed = agreed;
     this.mapPrivacyLoaded = true;
@@ -279,7 +286,7 @@ struct Index {
       async () => {
         Privacy.setUserAgreePrivacy(true);
         this.mapPrivacyAgreed = true;
-        const saved = await MapPrivacyStorage.save(this.context, true);
+        const saved = await MapPrivacyStorage.save(this.abilityContext(), true);
         if (!saved) this.toast = '授权状态保存失败，下次需要重新确认';
         SafeLogger.info('BirdfolioMap', 'privacy_agreed');
       },
@@ -290,26 +297,38 @@ struct Index {
     this.localDataLoading = true;
     this.localDataError = '';
     try {
-      this.records = await ObservationStorage.load(this.context, INITIAL_OBSERVATIONS);
-      const profile: UserProfile = await ProfileStorage.load(this.context);
+      const bytes = await this.abilityContext().resourceManager.getRawFileContent('guide.json');
+      this.offlineGuide = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as BirdSpecies[];
+      this.guideSpecies = this.offlineGuide;
+      const families = new Set<string>();
+      this.offlineGuide.forEach((bird: BirdSpecies) => { if (bird.family) families.add(bird.family); });
+      this.guideFamilies = Array.from(families).sort();
+    } catch (_) { this.guideMessage = '全球名录读取失败，已显示内置鸟种'; }
+    try {
+      this.records = await ObservationStorage.load(this.abilityContext(), INITIAL_OBSERVATIONS);
+      const profile: UserProfile = await ProfileStorage.load(this.abilityContext());
       this.displayName = profile.displayName;
       this.bio = profile.bio;
       this.avatarUri = profile.avatarUri;
-      const privacySettings: PrivacySettings = await PrivacyStorage.load(this.context);
+      const privacySettings: PrivacySettings = await PrivacyStorage.load(this.abilityContext());
       this.aiUploadConsent = PrivacyStorage.hasActiveConsent(privacySettings, 'identification');
       this.cutoutUploadConsent = PrivacyStorage.hasActiveConsent(privacySettings, 'cutout');
-      this.customSpecies = await SpeciesStorage.load(this.context);
-      this.guideSpecies = SPECIES.concat(this.customSpecies);
-      this.journalBooks = await JournalStorage.load(this.context);
-      this.backendUrl = await BackendConfigStorage.load(this.context);
-      await this.loadAuthSession();
-      this.communityPosts = await CommunityStorage.loadPosts(this.context);
-      this.communityDrafts = await CommunityStorage.loadDrafts(this.context);
-      this.syncJobs = await SyncQueueStorage.load(this.context);
-      this.authCursor = await SyncCursorStorage.load(this.context);
+      this.customSpecies = await SpeciesStorage.load(this.abilityContext());
+      this.guideSpecies = this.offlineGuide.concat(this.customSpecies);
+      this.journalBooks = await JournalStorage.load(this.abilityContext());
+      this.communityPosts = await CommunityStorage.loadPosts(this.abilityContext());
+      this.communityDrafts = await CommunityStorage.loadDrafts(this.abilityContext());
+      this.syncJobs = await SyncQueueStorage.load(this.abilityContext());
+      this.authCursor = await SyncCursorStorage.load(this.abilityContext());
       this.selectedYear = ObservationService.years(this.records)[0];
     } catch (_error) {
       this.localDataError = '本地记录暂时无法读取，请重试。';
+    }
+    try {
+      this.backendUrl = await BackendConfigStorage.load(this.storageDir());
+      await this.loadAuthSession();
+    } catch (_error) {
+      this.authMessage = '账号状态恢复失败，请重新打开设置查看';
     }
     this.localDataLoading = false;
     await this.checkBackend();
@@ -317,7 +336,7 @@ struct Index {
   }
 
   private async loadAuthSession(): Promise<void> {
-    const restored = await new AuthController(this.context, this.backendUrl).restore();
+    const restored = await new AuthController(this.storageContext(), this.backendUrl).restore();
     const saved = restored.session;
     if (saved === null) {
       this.authSession = null;
@@ -347,7 +366,7 @@ struct Index {
     }
     this.authLoading = true;
     try {
-      const result = await new AuthController(this.context, this.backendUrl).requestCode(email);
+      const result = await new AuthController(this.storageContext(), this.backendUrl).requestCode(email);
       this.authEmail = email;
       this.authCodeRequestedAt = new Date().getTime();
       this.authMessage = result.debugCode !== undefined && result.debugCode.length > 0
@@ -368,7 +387,7 @@ struct Index {
     }
     this.authLoading = true;
     try {
-      const session = await new AuthController(this.context, this.backendUrl).verify({ email: email, code: code });
+      const session = await new AuthController(this.storageContext(), this.backendUrl).verify({ email: email, code: code });
       await this.acceptAuthSession(session, '已登录，可开启云同步');
       this.authCode = '';
     } catch (error) {
@@ -382,7 +401,7 @@ struct Index {
     this.authLoading = true;
     this.authMessage = '正在创建比赛体验账号…';
     try {
-      const session = await new AuthController(this.context, this.backendUrl).createDemoSession();
+      const session = await new AuthController(this.storageContext(), this.backendUrl).createDemoSession();
       await this.acceptAuthSession(session, '比赛体验登录成功，可开始识鸟和云同步');
     } catch (error) {
       const failure = error as ApiServiceError;
@@ -412,7 +431,7 @@ struct Index {
   private async logoutAccount(): Promise<void> {
     const current = this.authSession;
     try {
-      await new AuthController(this.context, this.backendUrl, current).logout();
+      await new AuthController(this.storageContext(), this.backendUrl, current).logout();
     } catch (_error) {
       // A network failure must not trap the user in a local session.
     }
@@ -426,7 +445,7 @@ struct Index {
     if (this.authMode !== 'authenticated') { this.toast = '登录后才能导出云端数据'; return; }
     this.authLoading = true;
     try {
-      const result = await new AuthController(this.context, this.backendUrl, this.authSession).exportAccount();
+      const result = await new AuthController(this.storageContext(), this.backendUrl, this.authSession).exportAccount();
       this.toast = result.format ? '数据导出已生成' : '数据导出成功';
     } catch (error) {
       this.toast = '数据导出失败：' + this.networkError(error);
@@ -445,7 +464,7 @@ struct Index {
       async () => {
         this.authLoading = true;
         try {
-          await new AuthController(this.context, this.backendUrl, this.authSession).deleteAccount();
+          await new AuthController(this.storageContext(), this.backendUrl, this.authSession).deleteAccount();
           this.authSession = null;
           this.authMode = 'guest';
           this.authMessage = '云端账号已删除，本地数据仍保留';
@@ -469,7 +488,7 @@ struct Index {
   }
 
   private mergeGuideSpecies(remote: BirdSpecies[]): BirdSpecies[] {
-    const merged: BirdSpecies[] = SPECIES.concat(this.customSpecies);
+    const merged: BirdSpecies[] = this.offlineGuide.concat(this.customSpecies);
     remote.forEach((item: BirdSpecies) => {
       const scientificName = item.scientificName.toLowerCase();
       const index = merged.findIndex((existing: BirdSpecies) => existing.id === item.id || existing.scientificName.toLowerCase() === scientificName);
@@ -477,32 +496,53 @@ struct Index {
         const local = merged[index];
         merged[index] = {
           id: local.id, name: local.name, scientificName: local.scientificName, aliases: local.aliases,
+          family: local.family, order: local.order, englishName: local.englishName, avibaseId: local.avibaseId,
           category: local.category, description: local.description, regions: local.regions, imageHint: local.imageHint,
-          gbifKey: item.gbifKey, imageUrl: item.imageUrl, imageCreator: item.imageCreator,
-          imageLicense: item.imageLicense, imageSourceUrl: item.imageSourceUrl,
+          gbifKey: item.gbifKey, imageUrl: local.imageUrl, imageCreator: local.imageCreator,
+          imageLicense: local.imageLicense, imageSourceUrl: local.imageSourceUrl,
           sourceUrl: item.sourceUrl, dataSource: item.dataSource
         };
       } else {
-        if (item.name.length === 0 || item.name.toLowerCase() === scientificName) item.name = '中文名待核对';
+        if (item.name.length === 0) item.name = item.scientificName;
         merged.push(item);
       }
     });
     return merged;
   }
 
+  @State onlineGuideQuery: string = '';
+  @State onlineGuideIds: string[] = [];
+  private guideRequest: number = 0;
+
   private async loadGuideSpecies(query: string): Promise<void> {
+    const term = query.trim();
+    const request = ++this.guideRequest;
     this.guideLoading = true;
     try {
-      const result: SpeciesCatalogResult = await this.api().species(query, 24);
+      const result = await this.api().species(term, 24);
+      if (request !== this.guideRequest) return;
+      if (this.keyword.trim() !== term) return;
+      if (result.query.trim() !== term) throw new Error('QUERY_MISMATCH');
       this.guideSpecies = this.mergeGuideSpecies(result.items);
-      if (result.source === 'GBIF') this.guideMessage = 'GBIF 在线图鉴 · ' + result.items.length.toString() + ' 条结果';
-      else if (result.source === 'GBIF_CACHE') this.guideMessage = 'GBIF 缓存图鉴 · ' + result.items.length.toString() + ' 条结果';
-      else this.guideMessage = 'GBIF 当前连接失败，已使用离线图鉴';
+      const ids: string[] = [];
+      result.items.forEach((item: BirdSpecies) => {
+        const match = this.guideSpecies.find((bird: BirdSpecies) => bird.id === item.id ||
+          bird.scientificName.toLowerCase() === item.scientificName.toLowerCase());
+        if (match && ids.indexOf(match.id) < 0) ids.push(match.id);
+      });
+      this.onlineGuideQuery = term;
+      this.onlineGuideIds = ids;
+      this.guideMessage = result.source === 'GBIF_UNAVAILABLE' ? 'GBIF 暂不可用，显示离线结果' :
+        (ids.length ? (result.source === 'GBIF_CACHE' ? 'GBIF 缓存' : 'GBIF 在线') + ' · ' + ids.length + ' 种' : 'GBIF 未找到匹配鸟种');
     } catch (_error) {
-      this.guideSpecies = SPECIES.concat(this.customSpecies);
-      this.guideMessage = 'GBIF 暂不可用，已使用离线图鉴';
+      if (request === this.guideRequest && this.keyword.trim() === term) {
+        this.onlineGuideIds = [];
+        this.onlineGuideQuery = term;
+        this.guideMessage = 'GBIF 暂不可用，显示离线结果';
+      }
+    } finally {
+      if (request === this.guideRequest) this.guideLoading = false;
     }
-    this.guideLoading = false;
   }
 
   private backendStatusText(): string {
@@ -534,7 +574,7 @@ struct Index {
     try {
       const posts = await this.api().posts(this.communityMode);
       this.communityPosts = posts;
-      await CommunityStorage.savePosts(this.context, posts);
+      await CommunityStorage.savePosts(this.abilityContext(), posts);
       this.backendStatus = SyncQueueService.pendingCount(this.syncJobs) > 0 ? 'pending' : 'online';
       this.backendMessage = '后端连接正常';
     } catch (error) {
@@ -577,19 +617,6 @@ struct Index {
     try {
       return await this.acceptBackend(await this.healthAt(this.backendUrl));
     } catch (error) {
-      const savedUrl = BackendConfigStorage.normalize(this.backendUrl);
-      const localUrl = BackendConfigStorage.localUrl();
-      if (savedUrl.length > 0 && savedUrl !== localUrl) {
-        try {
-          const localHealth = await this.healthAt(localUrl);
-          const saved = await BackendConfigStorage.save(this.context, localUrl);
-          if (!saved) throw new Error('本机通道地址保存失败');
-          this.backendUrl = localUrl;
-          return await this.acceptBackend(localHealth, '已自动切换 USB 本机通道 · ');
-        } catch (_fallbackError) {
-          // Keep the original error below so a stale LAN address remains diagnosable.
-        }
-      }
       this.backendStatus = SyncQueueService.pendingCount(this.syncJobs) > 0 ? 'pending' : 'offline';
       this.backendMessage = '连接失败：' + this.networkError(error) + '。可尝试 127.0.0.1（USB/HDC）或电脑局域网IP';
       return false;
@@ -597,9 +624,9 @@ struct Index {
   }
 
   private async saveBackendUrl(): Promise<void> {
-    const ok = await BackendConfigStorage.save(this.context, this.backendUrl);
+    const ok = await BackendConfigStorage.save(this.storageDir(), this.backendUrl);
     if (!ok) { this.toast = '地址格式错误，请以 http:// 或 https:// 开头'; return; }
-    this.backendUrl = await BackendConfigStorage.load(this.context);
+    this.backendUrl = await BackendConfigStorage.load(this.storageDir());
     const connected = await this.checkBackend();
     this.toast = connected ? '后端连接成功' : this.backendMessage;
   }
@@ -607,7 +634,7 @@ struct Index {
   private async enqueueObservation(action: string, observation: Observation): Promise<void> {
     const job = SyncQueueService.createJob(action, observation.id, JSON.stringify(observation));
     this.syncJobs = this.syncJobs.filter((item: SyncJob) => item.entityId !== observation.id).concat([job]);
-    await SyncQueueStorage.save(this.context, this.syncJobs);
+    await SyncQueueStorage.save(this.abilityContext(), this.syncJobs);
     this.backendStatus = 'pending';
     await this.processSyncQueue();
   }
@@ -616,7 +643,7 @@ struct Index {
     const now = new Date().toISOString();
     const job = SyncQueueService.createJob('delete', id, now);
     this.syncJobs = this.syncJobs.filter((item: SyncJob) => item.entityId !== id).concat([job]);
-    await SyncQueueStorage.save(this.context, this.syncJobs);
+    await SyncQueueStorage.save(this.abilityContext(), this.syncJobs);
     this.backendStatus = 'pending';
     await this.processSyncQueue();
   }
@@ -661,7 +688,7 @@ struct Index {
         }
       }
       const remaining = this.syncJobs.filter((item: SyncJob) => item.status !== 'synced' && completed.indexOf(item.id) < 0);
-      if (await SyncQueueStorage.save(this.context, remaining)) this.syncJobs = remaining;
+      if (await SyncQueueStorage.save(this.abilityContext(), remaining)) this.syncJobs = remaining;
       else { this.backendStatus = 'error'; this.backendMessage = '同步队列保存失败，请重试'; return; }
       this.backendStatus = this.syncConflictCount > 0 ? 'error' : (this.syncJobs.length === 0 ? 'online' : 'pending');
       this.backendMessage = this.syncConflictCount > 0 ? '存在同步冲突，请在本机保留或重新编辑后重试' : '同步完成';
@@ -670,7 +697,7 @@ struct Index {
       this.backendStatus = 'pending';
       this.backendMessage = '同步失败：' + this.networkError(error);
       this.syncJobs = this.syncJobs.filter((item: SyncJob) => completed.indexOf(item.id) < 0).map((item: SyncJob): SyncJob => ({ id: item.id, action: item.action, entityId: item.entityId, payload: item.payload, status: 'pending', retryCount: item.retryCount + 1, createdAt: item.createdAt, updatedAt: new Date().toISOString() }));
-      await SyncQueueStorage.save(this.context, this.syncJobs);
+      await SyncQueueStorage.save(this.abilityContext(), this.syncJobs);
     }
   }
 
@@ -705,13 +732,13 @@ struct Index {
       });
       if (changed) {
         this.records = nextRecords;
-        await ObservationStorage.save(this.context, this.records);
+        await ObservationStorage.save(this.abilityContext(), this.records);
         this.selectedYear = ObservationService.years(this.records)[0];
       }
       const nextCursor: string = pulled.nextCursor || pulled.cursor || '';
       if (nextCursor && nextCursor.length > 0) {
         this.authCursor = nextCursor;
-        await SyncCursorStorage.save(this.context, nextCursor);
+        await SyncCursorStorage.save(this.abilityContext(), nextCursor);
       }
     } catch (error) {
       this.backendMessage = '同步拉取失败：' + this.networkError(error);
@@ -721,7 +748,7 @@ struct Index {
   private async saveJournals(books: JournalBook[]): Promise<void> {
     this.journalSaveStatus = '保存中…';
     this.journalBooks = books;
-    const ok = await JournalStorage.save(this.context, books);
+    const ok = await JournalStorage.save(this.abilityContext(), books);
     this.journalSaveStatus = ok ? '已自动保存' : '保存失败';
     if (!ok) this.toast = '手账保存失败，已保留当前内容';
   }
@@ -737,11 +764,32 @@ struct Index {
       this.selectedJournalPage = Math.max(0, Math.min(pageIndex, parsed.pages.length - 1));
       this.journalTitle = parsed.title;
       this.journalBooks = this.journalBooks.map((book: JournalBook) => book.id === parsed.id ? parsed : book);
-      const ok = await JournalStorage.save(this.context, this.journalBooks);
+      const ok = await JournalStorage.save(this.abilityContext(), this.journalBooks);
       if (ok) this.journalSavedRevisions.set(parsed.id, revision);
       this.journalSaveStatus = ok ? '已自动保存' : '保存失败'; if (!ok) this.toast = '手账保存失败，请重试'; return ok ? 'ok' : 'error';
     } catch (_error) { this.journalSaveStatus = '保存失败'; this.toast = '手账数据格式异常'; return 'error'; }
   }
+  private async sendJournalPhoto(elementId: string, requestId: string): Promise<void> {
+    const book = this.selectedJournal();
+    let data = '';
+    try {
+      if (book) {
+        for (const page of book.pages) {
+          const element = page.elements.find((item: JournalElement) => item.id === elementId && item.type === 'image');
+          if (!element) continue;
+          data = await this.readJournalImage(element.content);
+          if (!data && element.assetId) {
+            const uri = await MediaAssetService.resolve(this.abilityContext(), element.assetId, 'original');
+            data = await this.readJournalImage(uri);
+          }
+          break;
+        }
+      }
+    } finally {
+      this.finishJournalWebRequest(requestId, data);
+    }
+  }
+
   private finishJournalWebRequest(requestId: string, result: string): void {
     const script = 'window.BirdfolioEditor.resolveNativeRequest(' + JSON.stringify(requestId) + ',' + JSON.stringify(result) + ')';
     this.journalWebController.runJavaScript(script).catch((_error: BusinessError) => {});
@@ -760,7 +808,7 @@ struct Index {
     if (id !== this.page.bookId) return;
     const books = this.journalBooks.filter((book: JournalBook) => book.id !== id);
     this.journalBooks = books;
-    JournalStorage.save(this.context, books).then((ok: boolean) => { if (!ok) this.toast = '手账删除保存失败'; });
+    JournalStorage.save(this.abilityContext(), books).then((ok: boolean) => { if (!ok) this.toast = '手账删除保存失败'; });
     this.selectedJournalPage = 0; this.page = AppRoute.home(); this.toast = '手账已删除';
   }
   private async pickJournalWebImage(): Promise<string> {
@@ -783,7 +831,8 @@ struct Index {
     if (!uri || uri === 'placeholder') return '';
     const cached = this.journalImageCache.get(uri); if (cached) return cached;
     try {
-      const file = fs.openSync(uri, fs.OpenMode.READ_ONLY); const source = image.createImageSource(file.fd); const info = await source.getImageInfo();
+      const path = uri.startsWith('file://') && !uri.startsWith('file://media/') ? new fileUri.FileUri(uri).path : uri;
+      const file = fs.openSync(path, fs.OpenMode.READ_ONLY); const source = image.createImageSource(file.fd); const info = await source.getImageInfo();
       const longest = Math.max(info.size.width, info.size.height); const ratio = longest > 960 ? 960 / longest : 1;
       const previewSize: image.Size = { width: Math.max(1, Math.round(info.size.width * ratio)), height: Math.max(1, Math.round(info.size.height * ratio)) };
       const decoding: image.DecodingOptions = { desiredSize: previewSize };
@@ -799,7 +848,7 @@ struct Index {
       const comma = dataUrl.indexOf(','); if (comma < 0) return 'error';
       const bytes = new util.Base64Helper().decodeSync(dataUrl.substring(comma + 1));
       const name = 'journal_export_' + Date.now().toString() + '_' + page.toString() + '.png';
-      const path = this.context.cacheDir + '/' + name;
+      const path = this.abilityContext().cacheDir + '/' + name;
       SafeLogger.info('BirdfolioJournal', 'export_cache_creating');
       const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
       fs.writeSync(file.fd, bytes);
@@ -809,7 +858,7 @@ struct Index {
         const sourceUri = fileUri.getUriFromPath(path);
         const config: photoAccessHelper.PhotoCreationConfig = { title: title + '_第' + page.toString() + '页', fileNameExtension: 'png', photoType: photoAccessHelper.PhotoType.IMAGE };
         SafeLogger.info('BirdfolioJournal', 'album_dialog_opening');
-        const savedUris = await photoAccessHelper.getPhotoAccessHelper(this.context).showAssetsCreationDialog([sourceUri], [config]);
+        const savedUris = await photoAccessHelper.getPhotoAccessHelper(this.abilityContext()).showAssetsCreationDialog([sourceUri], [config]);
         SafeLogger.info('BirdfolioJournal', savedUris.length > 0 ? 'album_dialog_saved' : 'album_dialog_cancelled');
         return savedUris.length > 0 ? 'ok' : 'cancelled';
       } catch (_albumError) {
@@ -827,7 +876,7 @@ struct Index {
       const options = new picker.DocumentSaveOptions();
       options.newFileNames = ['观鸟手账_' + safeTitle + '_第' + page.toString() + '页_' + Date.now().toString() + '.png'];
       options.fileSuffixChoices = ['PNG 图片|.png'];
-      const destinations = await new picker.DocumentViewPicker(this.context).save(options);
+      const destinations = await new picker.DocumentViewPicker(this.abilityContext()).save(options);
       if (destinations.length === 0) return 'cancelled';
       const output = fs.openSync(destinations[0], fs.OpenMode.READ_WRITE);
       fs.writeSync(output.fd, bytes);
@@ -888,7 +937,7 @@ struct Index {
   }
   private async createJournal(observationIds: string[] = this.records.slice(0, 3).map((item: Observation) => item.id)): Promise<void> {
     const selected = this.records.filter((item: Observation) => observationIds.indexOf(item.id) >= 0);
-    const book = JournalService.createBook(selected, SPECIES);
+    const book = JournalService.createBook(selected, this.guideSpecies);
     await this.saveJournals(this.journalBooks.concat([book])); this.openJournal(book.id);
   }
   private async updateSelectedJournal(update: (book: JournalBook) => JournalBook): Promise<void> {
@@ -922,7 +971,7 @@ struct Index {
   }
   private async finishJournalDrag(): Promise<void> {
     this.journalDragLastX = 0; this.journalDragLastY = 0; this.journalSaveStatus = '保存中…';
-    const ok = await JournalStorage.save(this.context, this.journalBooks); this.journalSaveStatus = ok ? '已自动保存' : '保存失败';
+    const ok = await JournalStorage.save(this.abilityContext(), this.journalBooks); this.journalSaveStatus = ok ? '已自动保存' : '保存失败';
     if (!ok) this.toast = '位置保存失败，请重试';
   }
   private async editSelectedJournalText(value: string): Promise<void> { if (this.selectedJournalElementId.length === 0) return; await this.updateSelectedJournal((book: JournalBook) => JournalService.updateElementContent(book, this.selectedJournalPage, this.selectedJournalElementId, value)); }
@@ -984,10 +1033,10 @@ struct Index {
       this.journalSaveStatus = '正在导出…';
       const pixelMap = await this.getUIContext().getComponentSnapshot().get('journal-canvas');
       const packer = image.createImagePacker(); const option: image.PackingOption = { format: 'image/png', quality: 100 };
-      const buffer = await packer.packToData(pixelMap, option); const name = '观鸟手账_' + Date.now().toString() + '.png'; const path = this.context.cacheDir + '/' + name;
+      const buffer = await packer.packToData(pixelMap, option); const name = '观鸟手账_' + Date.now().toString() + '.png'; const path = this.abilityContext().cacheDir + '/' + name;
       const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC); fs.writeSync(file.fd, buffer); fs.closeSync(file);
       const config: photoAccessHelper.PhotoCreationConfig = { title: this.journalTitle + '_第' + (this.selectedJournalPage + 1).toString() + '页', fileNameExtension: 'png', photoType: photoAccessHelper.PhotoType.IMAGE };
-      const helper = photoAccessHelper.getPhotoAccessHelper(this.context); await helper.showAssetsCreationDialog([fileUri.getUriFromPath(path)], [config]);
+      const helper = photoAccessHelper.getPhotoAccessHelper(this.abilityContext()); await helper.showAssetsCreationDialog([fileUri.getUriFromPath(path)], [config]);
       this.journalSaveStatus = '已自动保存'; this.toast = '手账图片已保存到相册';
     } catch (_error) { this.journalSaveStatus = '已自动保存'; this.toast = '导出失败，请确认相册保存授权'; }
   }
@@ -1006,13 +1055,15 @@ struct Index {
   }
   private selectedRecord(): Observation | undefined { return ObservationService.findById(this.records, this.page.observationId); }
   private beginNewRecord(speciesId: string = 'egret', keepPhotos: boolean = false): void {
-    this.editingRecordId = ''; this.speciesId = speciesId; this.countText = '1'; this.place = '奥森南园湿地';
+    this.editingRecordId = ''; this.speciesId = speciesId; this.countText = '1'; this.place = keepPhotos ? this.captureRegion.trim() : '奥森南园湿地';
+    this.recordDate = keepPhotos ? (this.captureDate || '日期未知') : '';
     this.note = ''; this.behavior = '觅食'; if (!keepPhotos) this.photos = []; this.fuzzy = true; this.recordLatitude = 0; this.recordLongitude = 0; this.locationStatus = '尚未设置坐标'; this.page = AppRoute.observationEditor('', speciesId);
   }
   private beginEditRecord(id: string): void {
     const record = ObservationService.findById(this.records, id);
     if (!record) { this.toast = '记录不存在'; return; }
     this.editingRecordId = id; this.speciesId = record.speciesId;
+    this.recordDate = record.observedAt;
     this.countText = record.count.toString(); this.place = record.placeName; this.note = record.note;
     this.photos = record.photos; this.fuzzy = record.fuzzyLocation;
     this.recordLatitude = record.latitude; this.recordLongitude = record.longitude; this.locationStatus = record.latitude !== 0 || record.longitude !== 0 ? '已保存观察位置' : '尚未设置坐标';
@@ -1020,7 +1071,7 @@ struct Index {
   }
   private async useCurrentLocation(): Promise<void> {
     this.locationStatus = '正在获取当前位置…';
-    const result = await LocationService.getCurrentLocation(this.context);
+    const result = await LocationService.getCurrentLocation(this.abilityContext());
     if (result.success) {
       this.recordLatitude = result.latitude; this.recordLongitude = result.longitude; this.locationStatus = '已使用当前位置'; this.toast = result.message;
     } else {
@@ -1029,26 +1080,26 @@ struct Index {
   }
   private async saveRecord(): Promise<void> {
     const hasLocation = this.recordLatitude !== 0 || this.recordLongitude !== 0;
-    const input: ObservationInput = { speciesId: this.speciesId, countText: this.countText, observedAt: '', placeName: this.place,
+    const input: ObservationInput = { speciesId: this.speciesId, countText: this.countText, observedAt: this.recordDate, placeName: this.place,
       audioNote: '', note: this.note, fuzzyLocation: this.fuzzy, photos: this.photos, behaviors: [this.behavior],
       latitude: hasLocation ? this.recordLatitude : (this.editingRecordId.length > 0 ? undefined : 0),
       longitude: hasLocation ? this.recordLongitude : (this.editingRecordId.length > 0 ? undefined : 0),
       locationSource: hasLocation ? 'current' : (this.editingRecordId.length > 0 ? undefined : 'none'), existingCount: this.records.length };
     if (this.editingRecordId.length > 0) {
       this.records = ObservationService.updateObservation(this.records, this.editingRecordId, input);
-      if (!await ObservationStorage.save(this.context, this.records)) { this.toast = '保存失败，已保留当前编辑'; return; }
+      if (!await ObservationStorage.save(this.abilityContext(), this.records)) { this.toast = '保存失败，已保留当前编辑'; return; }
       const changed = ObservationService.findById(this.records, this.editingRecordId); if (changed) await this.enqueueObservation('upsert', changed);
       const observationId = this.editingRecordId; this.resetIdentification(); this.page = AppRoute.observationDetail(observationId); this.toast = '观察已更新'; return;
     }
     const item = ObservationService.createObservation(input); this.records = [item].concat(this.records);
-    if (!await ObservationStorage.save(this.context, this.records)) { this.records = this.records.filter((record: Observation) => record.id !== item.id); this.toast = '保存失败，请重试'; return; }
+    if (!await ObservationStorage.save(this.abilityContext(), this.records)) { this.records = this.records.filter((record: Observation) => record.id !== item.id); this.toast = '保存失败，请重试'; return; }
     await this.enqueueObservation('upsert', item);
     this.resetIdentification(); this.page = AppRoute.observationDetail(item.id); this.toast = '观察已保存';
   }
   private async removeSelectedRecord(): Promise<void> {
     const observationId = this.page.observationId; if (observationId.length === 0) return;
     const previous = this.records; this.records = ObservationService.deleteObservation(this.records, observationId);
-    if (!await ObservationStorage.save(this.context, this.records)) { this.records = previous; this.toast = '删除失败，请重试'; return; }
+    if (!await ObservationStorage.save(this.abilityContext(), this.records)) { this.records = previous; this.toast = '删除失败，请重试'; return; }
     await this.enqueueDeletedObservation(observationId);
     this.confirmDelete = false; this.editingRecordId = ''; this.page = AppRoute.observations(); this.toast = '观察已删除';
   }
@@ -1059,11 +1110,56 @@ struct Index {
   }
   private birds(): BirdSpecies[] {
     const matches = ObservationService.filterSpecies(this.guideSpecies, this.keyword);
+    if (this.keyword.trim().length > 0) {
+      if (this.onlineGuideQuery !== this.keyword.trim()) return matches;
+      const remote = this.onlineGuideIds.map((id: string) => this.guideSpecies.find((bird: BirdSpecies) => bird.id === id))
+        .filter((bird: BirdSpecies | undefined) => bird !== undefined) as BirdSpecies[];
+      return remote.concat(matches.filter((bird: BirdSpecies) => this.onlineGuideIds.indexOf(bird.id) < 0));
+    }
     if (this.guideMode === '我见过的') return matches.filter((item: BirdSpecies) => ObservationService.speciesFrequency(this.records, item.id) > 0);
-    if (this.guideMode === '湿地') return matches.filter((item: BirdSpecies) => item.regions.indexOf('湿地') >= 0 || item.regions.indexOf('城市湿地') >= 0);
+    if (this.guideMode === '常见鸟精选') return SPECIES.filter((item: BirdSpecies) => !!guideCover(item.id));
+    if (this.guideFamily) return matches.filter((item: BirdSpecies) => item.family === this.guideFamily);
     return matches;
   }
+  onBackPress(): boolean {
+    if (this.page.name === 'identificationResult' || this.page.name === 'identificationPrepare') {
+      if (!this.identificationConfirming) {
+        this.resetIdentification();
+        this.page = AppRoute.home();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private async loadPhotoPreview(): Promise<void> {
+    const epoch = ++this.identificationEpoch;
+    this.photoError = '';
+    try {
+      const photo = await preparePhoto(this.photos[0], new BirdCrop(), true);
+      if (epoch !== this.identificationEpoch) return;
+      this.photoPreview = photo.dataUrl;
+      this.photoAspect = photo.aspect;
+    } catch (_) {
+      if (epoch === this.identificationEpoch) this.photoError = '无法读取照片，请重试或换一张照片';
+    }
+  }
+
+  private startPhotoDraft(uris: string[]): void {
+    this.resetIdentification();
+    this.photos = uris;
+    this.page = AppRoute.identificationPrepare();
+    this.loadPhotoPreview();
+  }
+
   private resetIdentification(): void {
+    this.identificationEpoch++;
+    this.photoCrop = new BirdCrop();
+    this.captureRegion = '';
+    this.captureDate = '';
+    this.photoError = '';
+    this.photoPreview = '';
+    this.aiRequestId = '';
     this.photos = [];
     this.speciesId = '';
     this.identificationCandidates = [];
@@ -1105,7 +1201,7 @@ struct Index {
       '同意并继续',
       GREEN,
       async () => {
-        const saved = await PrivacyStorage.setAiPhotoConsent(this.context, true);
+        const saved = await PrivacyStorage.setAiPhotoConsent(this.abilityContext(), true);
         if (!saved) { this.toast = '授权状态保存失败，请重试'; return; }
         this.aiUploadConsent = true;
         this.toast = '已允许 AI 图片识别';
@@ -1131,7 +1227,7 @@ struct Index {
       '确认撤销',
       RED,
       async () => {
-        const saved = await PrivacyStorage.revokeAiPhotoConsent(this.context);
+        const saved = await PrivacyStorage.revokeAiPhotoConsent(this.abilityContext());
         if (!saved) { this.toast = '授权状态保存失败，请重试'; return; }
         this.aiUploadConsent = false;
         this.toast = '已撤销 AI 图片授权';
@@ -1149,7 +1245,7 @@ struct Index {
       granting ? '单独同意' : '确认撤销',
       granting ? GREEN : RED,
       async () => {
-        const saved = await PrivacyStorage.setConsent(this.context, 'cutout', granting);
+        const saved = await PrivacyStorage.setConsent(this.abilityContext(), 'cutout', granting);
         if (!saved) { this.toast = '授权状态保存失败，请重试'; return; }
         this.cutoutUploadConsent = granting;
         this.toast = granting ? '已记录 AI 抠图授权' : '已撤销 AI 抠图授权';
@@ -1164,21 +1260,21 @@ struct Index {
       '清除本机数据',
       RED,
       async () => {
-        const cleared = await LocalDataCleanupService.clear(this.context);
+        const cleared = await LocalDataCleanupService.clear(this.abilityContext());
         if (!cleared) { this.toast = '部分本机数据清理失败，请重试'; return; }
-        await ObservationStorage.save(this.context, []);
-        await JournalStorage.save(this.context, []);
-        await CommunityStorage.savePosts(this.context, []);
-        await CommunityStorage.saveDrafts(this.context, []);
-        await SyncQueueStorage.save(this.context, []);
-        await SpeciesStorage.save(this.context, []);
+        await ObservationStorage.save(this.abilityContext(), []);
+        await JournalStorage.save(this.abilityContext(), []);
+        await CommunityStorage.savePosts(this.abilityContext(), []);
+        await CommunityStorage.saveDrafts(this.abilityContext(), []);
+        await SyncQueueStorage.save(this.abilityContext(), []);
+        await SpeciesStorage.save(this.abilityContext(), []);
         this.records = [];
         this.journalBooks = [];
         this.communityPosts = [];
         this.communityDrafts = [];
         this.syncJobs = [];
         this.customSpecies = [];
-        this.guideSpecies = SPECIES;
+        this.guideSpecies = this.offlineGuide;
         this.authSession = null;
         this.authMode = 'guest';
         this.authEmail = '';
@@ -1198,35 +1294,30 @@ struct Index {
     return legalDocument('privacy');
   }
   private async selectIdentificationPhoto(): Promise<void> {
-    this.resetIdentification();
     try {
       const options = new photoAccessHelper.PhotoSelectOptions();
       options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
       options.maxSelectNumber = 3;
       const result = await new photoAccessHelper.PhotoViewPicker().select(options);
-      this.photos = result.photoUris;
-      if (this.photos.length > 0) { this.page = AppRoute.identificationResult(this.speciesId); await this.identifySelectedPhoto(); }
+      if (result.photoUris.length > 0) this.startPhotoDraft(result.photoUris);
     } catch (error) { this.toast = '未选择照片'; }
   }
   private async takeIdentificationPhoto(): Promise<void> {
-    this.resetIdentification();
     try {
       const manager = abilityAccessCtrl.createAtManager();
-      const permissionResult = await manager.requestPermissionsFromUser(this.context, [CAMERA_PERMISSION]);
+      const permissionResult = await manager.requestPermissionsFromUser(this.abilityContext(), [CAMERA_PERMISSION]);
       const granted = permissionResult.authResults && permissionResult.authResults.length > 0 && permissionResult.authResults[0] === 0;
       if (!granted) {
         this.toast = '未获得相机权限，仍可从相册选择照片';
         return;
       }
       const profile = new cameraPicker.PickerProfile();
-      const result = await cameraPicker.pick(this.context, [cameraPicker.PickerMediaType.PHOTO], profile);
+      const result = await cameraPicker.pick(this.abilityContext(), [cameraPicker.PickerMediaType.PHOTO], profile);
       if (result.resultUri.length === 0) {
         this.toast = '未拍摄照片';
         return;
       }
-      this.photos = [result.resultUri];
-      this.page = AppRoute.identificationResult(this.speciesId);
-      await this.identifySelectedPhoto();
+      this.startPhotoDraft([result.resultUri]);
     } catch (error) {
       const code = error && (error as BusinessError).code !== undefined ? (error as BusinessError).code : 0;
       this.toast = code === 201 ? '未获得相机权限，仍可从相册选择照片' : '未拍摄照片';
@@ -1245,7 +1336,7 @@ struct Index {
     if (this.displayName.trim().length === 0) { this.toast = '昵称不能为空'; return; }
     this.profileSaving = true;
     const profile: UserProfile = { displayName: this.displayName, bio: this.bio, avatarUri: this.avatarUri };
-    const saved = await ProfileStorage.save(this.context, profile);
+    const saved = await ProfileStorage.save(this.abilityContext(), profile);
     this.profileSaving = false;
     if (!saved) { this.toast = '资料保存失败，请重试'; return; }
     this.displayName = this.displayName.trim();
@@ -1304,7 +1395,7 @@ struct Index {
     if (!candidate.inCatalog && this.customSpecies.findIndex((item: BirdSpecies) => item.id === candidate.speciesId) < 0) {
       const species = this.candidateSpecies(candidate);
       const next = [species].concat(this.customSpecies);
-      if (!await SpeciesStorage.save(this.context, next)) { this.toast = '鸟种资料保存失败，请重试'; this.identificationConfirming = false; return; }
+      if (!await SpeciesStorage.save(this.abilityContext(), next)) { this.toast = '鸟种资料保存失败，请重试'; this.identificationConfirming = false; return; }
       this.customSpecies = next;
     }
     const selected = this.candidateSpecies(candidate);
@@ -1314,7 +1405,9 @@ struct Index {
   }
 
   private async identifySelectedPhoto(): Promise<void> {
-    if (this.photos.length === 0) return;
+    if (this.photos.length === 0 || this.identificationLoading) return;
+    const epoch = ++this.identificationEpoch;
+    this.page = AppRoute.identificationResult('');
     if (!this.aiUploadConsent) {
       this.identificationMode = 'unavailable';
       this.identificationFailureTitle = '尚未允许照片分析';
@@ -1334,12 +1427,23 @@ struct Index {
     this.aiRequestId = '';
     this.aiRequestStatus = 'uploading';
     try {
-      const dataUrl = await this.readJournalImage(this.photos[0]);
-      if (dataUrl.length === 0) throw new Error('IMAGE_READ_FAILED');
+      let dataUrl: string;
+      try {
+        dataUrl = (await preparePhoto(this.photos[0], this.photoCrop, false)).dataUrl;
+      } catch (_) {
+        if (epoch !== this.identificationEpoch) return;
+        this.photoError = '照片处理失败，请调整框选、使用整图或重试';
+        this.identificationLoading = false;
+        this.page = AppRoute.identificationPrepare();
+        return;
+      }
+      if (epoch !== this.identificationEpoch) return;
       let result: IdentificationResult | IdentificationResultV2;
       const media = await this.api().uploadMedia({ dataUrl: dataUrl, fileName: 'bird.jpg', mimeType: 'image/jpeg' });
-      const metadata: IdentificationMetadata = { placeName: this.place, observedAt: new Date().toISOString().slice(0, 10) };
+      if (epoch !== this.identificationEpoch) return;
+      const metadata: IdentificationMetadata = { placeName: this.captureRegion.trim(), observedAt: this.captureDate };
       const v2 = await this.api().identifyMedia(media.mediaId, metadata);
+      if (epoch !== this.identificationEpoch) return;
       result = v2;
       this.aiRequestId = v2.requestId;
       this.aiRequestStatus = v2.status;
@@ -1360,6 +1464,7 @@ struct Index {
       }
     } catch (error) {
       const failure = error as ApiServiceError;
+      if (epoch !== this.identificationEpoch) return;
       const errorCode = failure.errorCode || (error as Error).message || 'NETWORK_ERROR';
       this.aiRequestStatus = ApiService.identificationStatusForError(errorCode);
       this.identificationFailureTitle = IdentificationPolicy.failureTitle(this.aiRequestStatus, errorCode);
@@ -1373,6 +1478,7 @@ struct Index {
 
   private candidatePercent(candidate: IdentificationCandidate): string { return Math.round(candidate.finalScore * 100).toString() + '%'; }
   private identificationBadge(): string {
+    if (this.identificationLoading) return '正在识别';
     if (this.identificationMode === 'provider' && this.aiRequestStatus === 'user_confirmed') return '已确认 · 可生成记录';
     if (this.identificationMode === 'provider') return 'AI 候选 · 待确认';
     if (this.aiRequestStatus === 'quota_exceeded') return '今日额度已用完';
@@ -1393,7 +1499,7 @@ struct Index {
 
   private replaceCommunityPost(post: CommunityPost): void {
     this.communityPosts = this.communityPosts.map((item: CommunityPost) => item.id === post.id ? post : item);
-    CommunityStorage.savePosts(this.context, this.communityPosts);
+    CommunityStorage.savePosts(this.abilityContext(), this.communityPosts);
   }
 
   private copyPost(post: CommunityPost): CommunityPost {
@@ -1435,7 +1541,7 @@ struct Index {
     const draft = this.currentPostDraft();
     this.activePostDraftId = draft.id;
     this.communityDrafts = [draft].concat(this.communityDrafts.filter((item: PostDraft) => item.id !== draft.id));
-    await CommunityStorage.saveDrafts(this.context, this.communityDrafts);
+    await CommunityStorage.saveDrafts(this.abilityContext(), this.communityDrafts);
     if (showToast) this.toast = '草稿已保存在本机';
   }
 
@@ -1465,8 +1571,8 @@ struct Index {
       const input: CreatePostInput = { authorName: this.displayName, type: this.publishMode === '手账作品' ? 'journal' : 'photo', title: this.publishTitle.trim(), body: this.publishBody.trim(), speciesId: this.speciesId, behavior: this.behavior, placeName: this.place, visibility: this.publishVisibility, imageBase64: imageBase64, mediaId: mediaId.length > 0 ? mediaId : undefined };
       const post = await this.api().createPost(input);
       this.communityPosts = [post].concat(this.communityPosts.filter((item: CommunityPost) => item.id !== post.id));
-      await CommunityStorage.savePosts(this.context, this.communityPosts);
-      if (this.activePostDraftId.length > 0) { this.communityDrafts = this.communityDrafts.filter((item: PostDraft) => item.id !== this.activePostDraftId); await CommunityStorage.saveDrafts(this.context, this.communityDrafts); }
+      await CommunityStorage.savePosts(this.abilityContext(), this.communityPosts);
+      if (this.activePostDraftId.length > 0) { this.communityDrafts = this.communityDrafts.filter((item: PostDraft) => item.id !== this.activePostDraftId); await CommunityStorage.saveDrafts(this.abilityContext(), this.communityDrafts); }
       this.clearPublishForm(); this.page = AppRoute.home(); this.tab = 'community'; this.backendStatus = 'online'; this.toast = '已发布到社区';
     } catch (_error) {
       await this.savePostDraft(false); this.backendStatus = 'offline'; this.toast = '发布失败，内容已保存为本地草稿';
@@ -1525,14 +1631,13 @@ struct Index {
           })
           else if (this.tab === 'guide') GuideView({
             keyword: $keyword,
-            mode: $guideMode,
+            mode: $guideMode, family: $guideFamily, families: this.guideFamilies,
             species: this.birds(),
-            speciesImages: this.birds().map((item: BirdSpecies) => this.speciesImage(item.id)),
             speciesFrequencies: this.birds().map((item: BirdSpecies) => ObservationService.speciesFrequency(this.records, item.id)),
             catalogCount: this.guideSpecies.length,
             recordedSpeciesCount: ObservationService.speciesCount(this.records),
             loading: this.guideLoading,
-            message: this.guideMessage,
+            message: this.keyword.trim() && this.onlineGuideQuery !== this.keyword.trim() ? '显示本地图鉴匹配项' : this.guideMessage,
             onSearchOnline: (value: string) => this.loadGuideSpecies(value),
             onModeChange: (_mode: string) => {},
             onSelectSpecies: (id: string) => { this.speciesId = id; this.page = AppRoute.birdDetail(id) }
@@ -1573,7 +1678,13 @@ struct Index {
         }.width('100%').height('100%').backgroundColor(BG)
       } else {
         Column() {
-          if (this.page.name === 'identificationResult') IdentificationResultView({
+          if (this.page.name === 'identificationPrepare') IdentificationPrepareView({
+            preview: this.photoPreview, aspect: this.photoAspect, errorText: this.photoError, busy: this.identificationLoading,
+            crop: $photoCrop, region: $captureRegion, date: $captureDate,
+            onBack: () => { this.resetIdentification(); this.page = AppRoute.home() },
+            onSubmit: () => this.identifySelectedPhoto(), onReload: () => this.loadPhotoPreview()
+          })
+          else if (this.page.name === 'identificationResult') IdentificationResultView({
             speciesId: $speciesId,
             photoUri: this.photos.length > 0 ? this.photos[0] : '',
             badge: this.identificationBadge(),
@@ -1584,10 +1695,11 @@ struct Index {
             warning: this.identificationWarning,
             failureType: this.aiRequestStatus,
             failureTitle: this.identificationFailureTitle,
-            onBack: () => this.page = AppRoute.home(),
+            onBack: () => { if (!this.identificationConfirming) { this.resetIdentification(); this.page = AppRoute.home() } },
             onConfirm: () => this.confirmIdentifiedSpecies(),
-            onManualSelect: () => this.page = AppRoute.speciesPicker(AppRoute.observationEditor('', this.speciesId)),
-            onRetry: () => this.pickPhoto()
+            onManualSelect: () => { this.keyword = ''; this.page = AppRoute.speciesPicker(AppRoute.identificationResult(this.speciesId)) },
+            onRetry: () => { this.photoError = ''; this.page = AppRoute.identificationPrepare() },
+            onReplace: () => this.pickPhoto()
           })
           else if (this.page.name === 'audio') AudioPlanningView({ onBack: () => this.page = AppRoute.home(), onReturnHome: () => { this.page = AppRoute.home(); this.tab = 'home' } })
           else if (this.page.name === 'observationEditor') this.Record()
@@ -1611,7 +1723,7 @@ struct Index {
           })
           else if (this.page.name === 'birdDetail') BirdDetailView({
             species: this.selectedBirdSpecies(this.page.speciesId),
-            image: this.selectedBirdSpecies(this.page.speciesId).imageUrl !== undefined && this.selectedBirdSpecies(this.page.speciesId).imageUrl!.length > 0 ? this.selectedBirdSpecies(this.page.speciesId).imageUrl! : this.speciesImage(this.page.speciesId),
+            image: guideCover(this.page.speciesId),
             detailMode: $detailMode,
             onBack: () => this.page = AppRoute.home(),
             onNewObservation: (id: string) => this.beginNewRecord(id)
@@ -1706,10 +1818,9 @@ struct Index {
           else if (this.page.name === 'speciesPicker') SpeciesPickerView({
             keyword: $keyword,
             selectedSpeciesId: this.speciesId,
-            species: this.birds(),
-            speciesImages: this.birds().map((item: BirdSpecies) => this.speciesImage(item.id)),
+            species: ObservationService.filterSpecies(this.guideSpecies, this.keyword),
             onBack: () => this.page = this.page.returnRoute(),
-            onSelect: (id: string) => { const returnRoute = this.page.returnRoute(); this.speciesId = id; this.keyword = ''; this.page = returnRoute.name === 'publish' ? AppRoute.publish(id) : AppRoute.observationEditor(returnRoute.observationId, id) }
+            onSelect: (id: string) => { const returnRoute = this.page.returnRoute(); this.speciesId = id; this.keyword = ''; if (returnRoute.name === 'identificationResult') { this.beginNewRecord(id, true); return; } this.page = returnRoute.name === 'publish' ? AppRoute.publish(id) : AppRoute.observationEditor(returnRoute.observationId, id) }
           })
           else if (this.page.name === 'product') ProductDetailView({ onBack: () => this.page = AppRoute.shop() })
           else if (this.page.name === 'notifications') NotificationsPlanningView({ onBack: () => this.page = AppRoute.home() })
@@ -1730,7 +1841,7 @@ struct Index {
     ObservationEditorView({
       speciesId: $speciesId,
       countText: $countText,
-      place: $place,
+      place: $place, observedDate: this.recordDate,
       behavior: $behavior,
       note: $note,
       fuzzy: $fuzzy,

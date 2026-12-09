@@ -1,3 +1,5 @@
+import { COMPETITION_GUIDE } from './GuideEdition.generated';
+
 export type LegalDocumentId = 'privacy' | 'agreement' | 'ai' | 'licenses';
 
 export interface LegalSection {
@@ -37,6 +39,8 @@ export function legalDocument(id: LegalDocumentId): LegalDocumentContent {
   if (id === 'licenses') return {
     id, title: '第三方许可与来源', version: '0.1-draft', notice: '以下为仓库可验证的发布归属摘要，完整逐项清单随项目 THIRD_PARTY_ASSETS.md 和素材清单保存。',
     sections: [
+      { title: '全球名录', body: 'AviList Core Team. 2026. AviList: The Global Avian Checklist, v2026. https://doi.org/10.2173/avilist.v2026 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ 。已筛选物种级记录并关联既有鸟种 ID。' },
+      { title: '中文名称', body: COMPETITION_GUIDE ? 'Data from Niaoyouji Chinese-bird-name-bridge (CC BY-NC 4.0), https://github.com/Niaoyouji/Chinese-bird-name-bridge · 28982a4。按学名匹配并合并地区别名。https://creativecommons.org/licenses/by-nc/4.0/' : '使用内置资料与 Wikidata CC0 名称。' },
       { title: '鸟类照片', body: '离线图鉴照片来自 GBIF 与 Wikimedia Commons，仅使用 CC0 1.0 或 CC BY 4.0 素材；作者、许可和来源记录在逐图清单中。' },
       { title: '贴纸', body: '内置 OpenMoji 子集采用 CC BY-SA 4.0，需保留作者归属及相同方式共享要求。' },
       { title: '字体', body: '手账字体来自 Google Fonts，采用 SIL Open Font License 1.1，原始 OFL 文本随字体资源保留。' },
