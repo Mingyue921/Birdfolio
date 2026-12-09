@@ -8,6 +8,8 @@
 
 唯一运行来源仍为 `catalog/birds.zh-CN.json`。`legacy-species-ids.json` 锁定既有 ID/学名；`species-id-registry.json` 保存上游 sourceId 到稳定内部 ID 的映射，后续更新不得重建此映射。
 
+2026-12-09 联调对齐：新增记录采用移动端比赛版相同的物种 ID，原有50个 ID 保留。三个学名调整的原有鸟种增加 AviList 新学名作为别名。移动端图鉴还包含本后端名录以外的全球物种，后端当前覆盖范围仍为1463种。
+
 输入 JSON 包含 `metadata` 和 `species`。metadata 必须具备 source、HTTPS sourceUrl、明确 version、license、HTTPS licenseUrl、scope="China"、ISO retrievedAt、expectedCount，以及人工核实后才可设为 true 的 complete/reviewed。工具仅接受 CC0-1.0、CC-BY-4.0、CC-BY-SA-4.0，不能替代人工许可核实与署名。species 每项必须有稳定 sourceId、中文 name、scientificName，可带 aliases/scientificAliases；不导入未经核实的分布或图片。
 
 先运行 `node scripts/import-china-catalog.mjs source.json` 预演；核实许可、范围、数量后加 `--apply`，写入运行名录、ID 映射和带输入 SHA256 的来源记录。随后运行 `node scripts/check-bird-catalog.mjs`。数据工具不生成移动端文件；成员 A 再运行原有离线图鉴生成器，并适配仅名称的卡片。
