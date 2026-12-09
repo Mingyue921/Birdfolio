@@ -159,7 +159,7 @@ steps:
           command: |
             # 使用不可变提交 SHA 标签，禁止依赖 latest
             IMAGE_TAG="${BIRDFOLIO_IMAGE_REGISTRY}:${BIRDFOLIO_COMMIT_SHA}"
-            docker build -t "${IMAGE_TAG}" -f server/Dockerfile server
+            docker build -t "${IMAGE_TAG}" -f server/Dockerfile .
             docker push "${IMAGE_TAG}"
           # [UI-ONLY] 在界面中配置 docker registry 凭据关联
 

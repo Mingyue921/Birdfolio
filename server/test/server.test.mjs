@@ -22,7 +22,7 @@ before(async () => { await new Promise(resolve => server.listen(0, '127.0.0.1', 
 after(async () => { await new Promise(resolve => server.close(resolve)); rmSync(dataDir, { recursive: true, force: true }); });
 
 test('health and seeded posts', async () => {
-  assert.equal(speciesCatalog.length, 50);
+  assert.ok(speciesCatalog.length >= 50);
   const health = await fetch(`${baseUrl}/api/health`).then(value => value.json());
   assert.equal(health.ok, true); assert.equal(health.aiMode, 'unavailable');
   const posts = await fetch(`${baseUrl}/api/posts`).then(value => value.json());

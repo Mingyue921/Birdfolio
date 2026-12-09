@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 
 function safeKey(key) {
   const value = String(key || '').replaceAll('\\', '/');
@@ -27,8 +28,19 @@ export async function createObsMediaStorage(env, options = {}) {
   const call = (method, input) => new Promise((resolve, reject) => client[method](input, (error, result) => error ? reject(error) : Number(result?.CommonMsg?.Status || 500) >= 300 ? reject(new Error(`OBS_${result.CommonMsg.Status}`)) : resolve(result)));
   return {
     kind: 'obs',
-    async putObject(key, buffer, contentType) { key = safeKey(key); await call('putObject', { Bucket: bucket, Key: key, Body: buffer, ContentType: contentType }); return { key, locator: `obs://${bucket}/${key}` }; },
-    async getObject(key) { key = safeKey(key); const result = await call('getObject', { Bucket: bucket, Key: key, SaveAsBuffer: true }); return result.InterfaceResult.Content; },
+    async putObject(key, buffer, contentType) { key = safeKey(key); await call('putObject', { Bucket: bucket, Key: key, Body: Readable.from([buffer]), ContentLength: buffer.length, ContentType: contentType }); return { key, locator: `obs://${bucket}/${key}` }; },
+    async getObject(key) {
+      key = safeKey(key);
+      const result = await call('getObject', { Bucket: bucket, Key: key, SaveAsStream: true });
+      const content = result.InterfaceResult.Content;
+      if (!content || typeof content[Symbol.asyncIterator] !== 'function' || typeof content === 'string') throw new Error('OBS_INVALID_BODY');
+      const chunks = [];
+      for await (const chunk of content) {
+        if (!Buffer.isBuffer(chunk) && !(chunk instanceof Uint8Array)) throw new Error('OBS_INVALID_BODY');
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
+    },
     async deleteObject(key) { key = safeKey(key); await call('deleteObject', { Bucket: bucket, Key: key }); return true; },
     async health() { await call('getBucketMetadata', { Bucket: bucket }); return true; },
     close() { client.close?.(); }

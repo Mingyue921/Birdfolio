@@ -21,8 +21,9 @@ export async function handleMediaRoutes(ctx) {
   const fileName = basename(mediaMatch[1]);
   if (fileName.startsWith('media-')) {
     const presented = bearerToken(req); const user = presented ? await auth.authenticateToken(presented) : null;
-    const row = await db.prepare('SELECT user_id,mime_type,expires_at,deleted_at FROM media WHERE file_name=?').get(fileName);
-    if (!row || row.deleted_at || row.expires_at <= Date.now()) { json(res, 404, { error: 'NOT_FOUND' }, env, rid); return true; }
+    const row = await db.prepare('SELECT id,user_id,mime_type,expires_at,deleted_at FROM media WHERE file_name=?').get(fileName);
+    const retained = row && await db.prepare("SELECT 1 AS retained FROM observation_media_refs r JOIN observations o ON o.id=r.observation_id WHERE r.media_id=? AND o.user_id=? AND o.deleted_at='' LIMIT 1").get(row.id, row.user_id);
+    if (!row || row.deleted_at || (row.expires_at <= Date.now() && !retained)) { json(res, 404, { error: 'NOT_FOUND' }, env, rid); return true; }
     const publicPost = await db.prepare("SELECT 1 AS visible FROM posts WHERE image_url=? AND visibility='所有人' LIMIT 1").get(`/media/${fileName}`);
     if ((!user || user.id !== row.user_id) && !publicPost) { json(res, 401, { error: 'AUTH_REQUIRED' }, env, rid); return true; }
     const buffer = await mediaStorage.getObject(fileName); if (!buffer) { json(res, 404, { error: 'NOT_FOUND' }, env, rid); return true; }

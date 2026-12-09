@@ -1,0 +1,22 @@
+{
+  "status": "noncommercial-competition-partial",
+  "complete": false,
+  "catalogCount": 1463,
+  "importedCount": 1413,
+  "enrichedCount": 46,
+  "sourceVersion": "ioc-15.1+wikidata-zh-2026-05-06",
+  "sourceUrl": "https://github.com/Niaoyouji/Chinese-bird-name-bridge",
+  "sourceBlob": "e91528a49b81411af61fe0de8016e2e37e5e62f9",
+  "license": "CC BY-NC 4.0",
+  "licenseUrl": "https://github.com/Niaoyouji/Chinese-bird-name-bridge/blob/main/LICENSE-DATA",
+  "sha256": "67e48dd11e3e873c14e588f82113d4333684f7136b7cf72029f4ccc14db791cb",
+  "retrievedAt": "2026-12-09",
+  "taxonomy": {
+    "source": "AviList Core Team. 2026. AviList: The Global Avian Checklist, v2026.",
+    "url": "https://doi.org/10.2173/avilist.v2026",
+    "license": "CC BY 4.0",
+    "sha256": "df031d392b766673ce8a9eb37b8e57a91baabf9576b6b2bcfd6cf9aa4902797d"
+  },
+  "modifications": "Exact scientific-name matching, existing IDs and names retained, conflicting aliases omitted. Not a complete China checklist.",
+  "useRestriction": "Noncommercial competition edition. Obtain separate permission or replace NC-derived data before commercial use."
+}

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { findCatalogSpecies } from './species-catalog.mjs';
+import { matchCatalogSpecies } from './species-catalog.mjs';
 import { createVisionProvider } from './platform/vision-provider.mjs';
 
 function clamp(value) { return Math.max(0, Math.min(1, Number(value) || 0)); }
@@ -11,15 +11,13 @@ function dynamicId(item) {
 }
 
 function contextScore(item, request) {
-  const place = String(request.placeName || '');
-  const regions = Array.isArray(item.regions) ? item.regions : [];
-  const matched = regions.some(region => place.includes(region));
-  const month = Number(String(request.observedAt || '').slice(5, 7));
-  return Math.min(0.18, (month >= 3 && month <= 11 ? 0.06 : 0.03) + (matched ? 0.1 : 0.02));
+  // No licensed, exhaustive distribution dataset is currently available.
+  return 0;
 }
 
 function normalizeCandidate(raw, request) {
-  const catalog = findCatalogSpecies(raw);
+  const match = matchCatalogSpecies(raw);
+  const catalog = match.species;
   const reasons = Array.isArray(raw?.reasons) ? raw.reasons.map(String).filter(Boolean).slice(0, 4) : [];
   const detail = catalog || {
     id: dynamicId(raw), name: String(raw?.name || '中文名待核对').trim(), scientificName: String(raw?.scientificName || '').trim(),
@@ -30,8 +28,8 @@ function normalizeCandidate(raw, request) {
   const modelScore = clamp(raw?.score); const context = contextScore(detail, request);
   return {
     speciesId: detail.id, name: detail.name, scientificName: detail.scientificName, aliases: detail.aliases || [],
-    category: detail.category, description: detail.description, regions: detail.regions || [], imageHint: detail.imageHint || 'unknown',
-    inCatalog: Boolean(catalog), modelScore, contextScore: context, finalScore: Math.min(0.99, modelScore * 0.88 + context),
+    category: detail.category || '', description: detail.description || '', regions: detail.regions || [], imageHint: detail.imageHint || 'unknown',
+    inCatalog: Boolean(catalog), catalogMatch: match.status, reviewRequired: match.status === 'ambiguous' || match.status === 'conflict', modelScore, contextScore: context, finalScore: modelScore,
     reasons: reasons.length ? reasons : (detail.features || []).slice(0, 4)
   };
 }
@@ -62,7 +60,8 @@ export async function identifyBird(request, env, suppliedProvider) {
     if (!candidates.length) return { mode: 'provider', provider: providerResult.provider, modelVersion: providerResult.modelVersion, elapsedMs: providerResult.elapsedMs, candidates: [], warning: '模型未能从照片中确认鸟类，请换一张主体更清晰的照片，或从图鉴手动选择。' };
     const confidence = Number(candidates[0].finalScore || 0);
     const lowConfidence = confidence < 0.55 ? '当前最高候选置信度较低，建议人工复核或从离线图鉴选择。' : '';
-    return { mode: 'provider', provider: providerResult.provider, modelVersion: providerResult.modelVersion, elapsedMs: providerResult.elapsedMs, candidates, warning: `AI 结果仅作为候选，请结合照片、地点和辨识特征确认后再记录。${lowConfidence}` };
+    const matchWarning = candidates.some(item => item.reviewRequired) ? '候选名称与名录存在冲突或歧义，未自动关联，请人工复核。' : '';
+    return { mode: 'provider', provider: providerResult.provider, modelVersion: providerResult.modelVersion, elapsedMs: providerResult.elapsedMs, candidates, warning: `AI 结果仅作为候选，请结合照片、地点和辨识特征确认后再记录。${lowConfidence}${matchWarning}` };
   } catch (error) {
     return { mode: 'unavailable', candidates: [], warning: `视觉识别暂不可用（${String(error?.message || 'unknown')}），没有伪造候选。请重试或从图鉴手动选择。` };
   }

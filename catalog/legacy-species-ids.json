@@ -1,0 +1,202 @@
+[
+  {
+    "scientificName": "Egretta garzetta",
+    "id": "egret"
+  },
+  {
+    "scientificName": "Pica serica",
+    "id": "magpie"
+  },
+  {
+    "scientificName": "Alcedo atthis",
+    "id": "kingfisher"
+  },
+  {
+    "scientificName": "Pycnonotus sinensis",
+    "id": "bulbul"
+  },
+  {
+    "scientificName": "Passer montanus",
+    "id": "sparrow"
+  },
+  {
+    "scientificName": "Hirundo rustica",
+    "id": "swallow"
+  },
+  {
+    "scientificName": "Ardea alba",
+    "id": "great-egret"
+  },
+  {
+    "scientificName": "Ardea cinerea",
+    "id": "grey-heron"
+  },
+  {
+    "scientificName": "Bubulcus ibis",
+    "id": "cattle-egret"
+  },
+  {
+    "scientificName": "Nycticorax nycticorax",
+    "id": "black-crowned-night-heron"
+  },
+  {
+    "scientificName": "Ardeola bacchus",
+    "id": "chinese-pond-heron"
+  },
+  {
+    "scientificName": "Tachybaptus ruficollis",
+    "id": "little-grebe"
+  },
+  {
+    "scientificName": "Anas platyrhynchos",
+    "id": "mallard"
+  },
+  {
+    "scientificName": "Anas zonorhyncha",
+    "id": "spot-billed-duck"
+  },
+  {
+    "scientificName": "Aix galericulata",
+    "id": "mandarin-duck"
+  },
+  {
+    "scientificName": "Gallinula chloropus",
+    "id": "common-moorhen"
+  },
+  {
+    "scientificName": "Fulica atra",
+    "id": "eurasian-coot"
+  },
+  {
+    "scientificName": "Actitis hypoleucos",
+    "id": "common-sandpiper"
+  },
+  {
+    "scientificName": "Himantopus himantopus",
+    "id": "black-winged-stilt"
+  },
+  {
+    "scientificName": "Charadrius dubius",
+    "id": "little-ringed-plover"
+  },
+  {
+    "scientificName": "Chroicocephalus ridibundus",
+    "id": "black-headed-gull"
+  },
+  {
+    "scientificName": "Columba livia",
+    "id": "rock-pigeon"
+  },
+  {
+    "scientificName": "Spilopelia chinensis",
+    "id": "spotted-dove"
+  },
+  {
+    "scientificName": "Streptopelia orientalis",
+    "id": "oriental-turtle-dove"
+  },
+  {
+    "scientificName": "Cuculus canorus",
+    "id": "common-cuckoo"
+  },
+  {
+    "scientificName": "Upupa epops",
+    "id": "hoopoe"
+  },
+  {
+    "scientificName": "Dendrocopos major",
+    "id": "great-spotted-woodpecker"
+  },
+  {
+    "scientificName": "Yungipicus canicapillus",
+    "id": "grey-capped-pygmy-woodpecker"
+  },
+  {
+    "scientificName": "Falco tinnunculus",
+    "id": "common-kestrel"
+  },
+  {
+    "scientificName": "Milvus migrans",
+    "id": "black-kite"
+  },
+  {
+    "scientificName": "Glaucidium brodiei",
+    "id": "collared-owlet"
+  },
+  {
+    "scientificName": "Cyanopica cyanus",
+    "id": "azure-winged-magpie"
+  },
+  {
+    "scientificName": "Corvus macrorhynchos",
+    "id": "large-billed-crow"
+  },
+  {
+    "scientificName": "Parus major",
+    "id": "great-tit"
+  },
+  {
+    "scientificName": "Copsychus saularis",
+    "id": "oriental-magpie-robin"
+  },
+  {
+    "scientificName": "Phoenicurus auroreus",
+    "id": "daurian-redstart"
+  },
+  {
+    "scientificName": "Motacilla alba",
+    "id": "white-wagtail"
+  },
+  {
+    "scientificName": "Motacilla cinerea",
+    "id": "grey-wagtail"
+  },
+  {
+    "scientificName": "Chloris sinica",
+    "id": "oriental-greenfinch"
+  },
+  {
+    "scientificName": "Fringilla montifringilla",
+    "id": "brambling"
+  },
+  {
+    "scientificName": "Coccothraustes coccothraustes",
+    "id": "hawfinch"
+  },
+  {
+    "scientificName": "Acridotheres cristatellus",
+    "id": "crested-myna"
+  },
+  {
+    "scientificName": "Spodiopsar cineraceus",
+    "id": "white-cheeked-starling"
+  },
+  {
+    "scientificName": "Turdus mandarinus",
+    "id": "common-blackbird"
+  },
+  {
+    "scientificName": "Turdus eunomus",
+    "id": "dusky-thrush"
+  },
+  {
+    "scientificName": "Tarsiger cyanurus",
+    "id": "red-flanked-bluetail"
+  },
+  {
+    "scientificName": "Zosterops simplex",
+    "id": "japanese-white-eye"
+  },
+  {
+    "scientificName": "Aegithalos glaucogularis",
+    "id": "long-tailed-tit"
+  },
+  {
+    "scientificName": "Prinia inornata",
+    "id": "plain-prinia"
+  },
+  {
+    "scientificName": "Sinosuthora webbiana",
+    "id": "vinous-throated-parrotbill"
+  }
+]

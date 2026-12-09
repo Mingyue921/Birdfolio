@@ -1,0 +1,251 @@
+{
+  "sourceRows": 1508,
+  "added": 1413,
+  "enriched": 46,
+  "skipped": [
+    {
+      "scientificName": "Bubulcus coromandus",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Curruca minula",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Parus minor",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza pusilla",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Apus nipalensis",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza lathami",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Suthora webbiana",
+      "reason": "id-conflict"
+    },
+    {
+      "scientificName": "Thinornis dubius",
+      "reason": "id-conflict"
+    },
+    {
+      "scientificName": "Chloropsis lazulina",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza chrysophrys",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza yunnanensis",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Picoides kizuki",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Ixobrychus minutus",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Leucophaeus atricilla",
+      "reason": "id-conflict"
+    },
+    {
+      "scientificName": "Emberiza aureola",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Strix davidi",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Saxicola stejnegeri",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Curruca althaea",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza elegans",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Taenioptynx brodiei",
+      "reason": "id-conflict"
+    },
+    {
+      "scientificName": "Accipiter gentilis",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza spodocephala",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Ficedula albicilla",
+      "name": "红喉姬鹟",
+      "reason": "catalog-name-collision"
+    },
+    {
+      "scientificName": "Cecropis striolata",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Accipiter virgatus",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza tristrami",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza sulphurata",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza rutila",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Apus cooki",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Troglodytes troglodytes",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Garrulax owstoni",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Acanthis hornemanni",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza personata",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Aegithalos bonvaloti",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza schoeniclus",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza pallasi",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Paradoxornis bakeri",
+      "name": "红头鸦雀",
+      "reason": "catalog-name-collision"
+    },
+    {
+      "scientificName": "Accipiter soloensis",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza yessoensis",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza rustica",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza variabilis",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza bruniceps",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza melanocephala",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Corvus cornix",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Apus salimalii",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Carpodacus lepidus",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Porphyrio poliocephalus",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Cyanoderma ambiguum",
+      "reason": "no-unambiguous-avilist-species-match"
+    },
+    {
+      "scientificName": "Emberiza siemsseni",
+      "reason": "no-unambiguous-avilist-species-match"
+    }
+  ],
+  "omittedAliases": [
+    {
+      "scientificName": "Buteo buteo",
+      "alias": "普通鵟"
+    },
+    {
+      "scientificName": "Anthus rufulus",
+      "alias": "田鹨"
+    },
+    {
+      "scientificName": "Motacilla flava",
+      "alias": "黄鹡鸰"
+    },
+    {
+      "scientificName": "Carpodacus verreauxii",
+      "alias": "点翅朱雀"
+    },
+    {
+      "scientificName": "Prinia superciliaris",
+      "alias": "黑喉山鹪莺"
+    },
+    {
+      "scientificName": "Liocichla phoenicea",
+      "alias": "红翅薮鹛"
+    },
+    {
+      "scientificName": "Lanius excubitor",
+      "alias": "灰伯劳"
+    },
+    {
+      "scientificName": "Zoothera dauma",
+      "alias": "虎斑地鸫"
+    },
+    {
+      "scientificName": "Alcippe morrisonia",
+      "alias": "灰眶雀鹛"
+    },
+    {
+      "scientificName": "Pica pica",
+      "alias": "喜鹊"
+    },
+    {
+      "scientificName": "Prinia crinigera",
+      "alias": "山鹪莺"
+    }
+  ]
+}
