@@ -50,5 +50,10 @@ REAL_BACKEND_E2E=1 Playwright    -> desktop real-backend flow 1 passed (21.2s)
 ## 提交与复核
 
 - Git 提交哈希：`bf54dcb`（`fix(web): split dashboard chart dependencies`）。
-- 无敏感信息截图：待从 CodeArts 会话导出；截图不得包含 Key、Token、完整连接串或个人信息。
+- CodeArts 原始会话截图：
+  - [`01-follow-up-prompt-and-fix-summary.png`](screenshots/01-follow-up-prompt-and-fix-summary.png)：二次复测提示词、任务耗时及按需引入修复摘要。
+  - [`02-fix-and-bundle-comparison.png`](screenshots/02-fix-and-bundle-comparison.png)：修改文件与 `1,150.19 kB → 531.47 kB → 15.20 kB` 构建对比。
+  - [`03-tests-and-artifacts.png`](screenshots/03-tests-and-artifacts.png)：3 个测试文件、5 个测试通过，任务完成及产物列表。
+- 截图已裁除账号、邮箱、本机路径、Key、Token 和连接串；未包含任何生产凭据。
+- 首次完整提示词目前由本文件原文及会话 ID 留存；如 CodeArts 历史会话仍可访问，可再补充首轮提示词截图。
 - 另一名成员复核：待成员 A 或 B 签字。
