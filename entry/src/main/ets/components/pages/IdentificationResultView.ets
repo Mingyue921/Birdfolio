@@ -1,15 +1,9 @@
 import { IdentificationCandidate } from '../../models/BirdModels';
+import { AppColors, AppFontSize, AppLineHeight, AppRadius, AppSize, AppSpacing, APP_SERIF } from '../../theme/AppTheme';
+import { AppButton } from '../common/AppButton';
+import { AppStateView } from '../common/AppStateView';
 import { PageHeaderView } from './PageHeaderView';
-
-const BG = '#F9FAF7';
-const WHITE = '#FFFFFF';
-const INK = '#1C241F';
-const MUTED = '#5E6861';
-const BORDER = '#DDE3DC';
-const GREEN = '#2F6B4F';
-const GREEN_SOFT = '#EBF3EE';
-const AMBER = '#E5A832';
-const SERIF = 'serif';
+import { IdentificationPolicy } from '../../services/IdentificationPolicy';
 
 @Component
 export struct IdentificationResultView {
@@ -17,127 +11,95 @@ export struct IdentificationResultView {
   @Prop photoUri: string;
   @Prop badge: string;
   @Prop loading: boolean;
+  @Prop confirming: boolean = false;
   @Prop candidates: IdentificationCandidate[];
   @Prop candidateImages: Resource[];
-  @Prop selectedName: string;
-  @Prop selectedScientificName: string;
-  @Prop selectedScore: string;
   @Prop warning: string;
+  @Prop failureType: string = '';
+  @Prop failureTitle: string = '';
   @BuilderParam onBack: () => void;
   @BuilderParam onConfirm: () => void;
   @BuilderParam onManualSelect: () => void;
+  @BuilderParam onReplace: () => void;
   @BuilderParam onRetry: () => void;
 
+  private percent(score: number): string {
+    if (!Number.isFinite(score)) return '—';
+    return Math.round(Math.min(1, Math.max(0, score)) * 100).toString() + '%';
+  }
+  private percentWidth(score: number): string {
+    if (!Number.isFinite(score)) return '0%';
+    return Math.round(Math.min(1, Math.max(0, score)) * 100).toString() + '%';
+  }
+  private selected(): boolean { return this.speciesId.length > 0 && this.candidates.findIndex((item: IdentificationCandidate) => item.speciesId === this.speciesId) >= 0; }
+  private lowConfidence(): boolean { return this.candidates.length > 0 && !IdentificationPolicy.shouldAutoSelect(this.candidates[0].finalScore); }
+
+  @Builder Score(label: string, score: number, tone: string) {
+    Column({ space: 4 }) {
+      Text(label).fontSize(AppFontSize.caption).fontColor(AppColors.textSecondary)
+      Text(this.percent(score)).fontSize(18).fontWeight(FontWeight.Medium).fontColor(tone)
+      Row() {
+        Row().width(this.percentWidth(score)).height(3).backgroundColor(tone)
+      }.width('100%').height(3).backgroundColor(AppColors.border).borderRadius(2)
+    }.alignItems(HorizontalAlign.Start).layoutWeight(1).accessibilityText(label + ' ' + this.percent(score))
+  }
+
   @Builder CandidateCard(candidate: IdentificationCandidate, index: number) {
-    Row({ space: 12 }) {
-      Image(this.candidateImages[index] || $r('app.media.background'))
-        .width(62)
-        .height(62)
-        .objectFit(ImageFit.Cover)
-        .borderRadius(6)
-      Column({ space: 4 }) {
-        Row() {
-          Text((index + 1).toString() + '. ' + candidate.name)
-            .fontFamily(SERIF)
-            .fontSize(17)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(INK)
-            .layoutWeight(1)
-          Text(Math.round(candidate.finalScore * 100).toString() + '%').fontSize(13).fontColor(GREEN)
-        }
-        Text(candidate.scientificName + (candidate.inCatalog ? ' · 离线图鉴' : ' · AI 识别，图鉴外'))
-          .fontSize(10)
-          .fontColor(candidate.inCatalog ? GREEN : AMBER)
-          .maxLines(1)
-        Text(candidate.reasons.slice(0, 3).join(' · ')).fontSize(11).fontColor(MUTED).maxLines(2)
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      Text(this.speciesId === candidate.speciesId ? '✓' : '›').fontSize(20).fontColor(GREEN)
-    }
-    .padding(12)
-    .backgroundColor(this.speciesId === candidate.speciesId ? GREEN_SOFT : WHITE)
-    .border({ width: 1, color: this.speciesId === candidate.speciesId ? GREEN : BORDER })
-    .borderRadius(8)
-    .onClick(() => this.speciesId = candidate.speciesId)
+    Column({ space: AppSpacing.sm }) {
+      Row({ space: AppSpacing.sm }) {
+        Image(this.candidateImages[index] || $r('app.media.background')).width(AppSize.candidateThumb).height(AppSize.candidateThumb).objectFit(ImageFit.Cover).borderRadius(AppRadius.image)
+        Column({ space: AppSpacing.xxs }) {
+          Text(candidate.name).fontFamily(APP_SERIF).fontSize(AppFontSize.sectionTitle).fontWeight(FontWeight.Medium).fontColor(AppColors.text).maxLines(2)
+          Text(candidate.scientificName).fontFamily(APP_SERIF).fontSize(AppFontSize.caption).fontStyle(FontStyle.Italic).fontColor(AppColors.textSecondary).maxLines(1)
+          Text(candidate.inCatalog ? '离线图鉴收录' : 'AI 候选 · 图鉴外').fontSize(AppFontSize.label).fontColor(candidate.inCatalog ? AppColors.success : AppColors.warning)
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        Text(this.speciesId === candidate.speciesId ? '✓' : '○').fontSize(20).fontColor(AppColors.primary)
+      }
+      Row({ space: 16 }) {
+        this.Score('视觉模型', candidate.modelScore, AppColors.info)
+        this.Score('情境', candidate.contextScore, AppColors.textSecondary)
+        this.Score('综合排序', candidate.finalScore, AppColors.primary)
+      }.width('100%')
+      Text('辨识依据：' + (candidate.reasons.length > 0 ? candidate.reasons.join(' · ') : '暂无详细依据')).fontSize(AppFontSize.caption).fontColor(AppColors.textSecondary).lineHeight(AppLineHeight.caption).width('100%')
+      if (index > 0) {
+        Text('相似种提示：请对照体型、嘴型与翼纹后再确认。').fontSize(AppFontSize.caption).fontColor(AppColors.warning).width('100%')
+      }
+    }.padding(AppSpacing.md).backgroundColor(this.speciesId === candidate.speciesId ? AppColors.primarySoft : AppColors.surface).border({ width: 1, color: this.speciesId === candidate.speciesId ? AppColors.primary : AppColors.border }).borderRadius(AppRadius.card).onClick(() => this.speciesId = candidate.speciesId)
   }
 
   build() {
     Column() {
       PageHeaderView({ title: '识别结果', onBack: () => this.onBack() })
       Scroll() {
-        Column({ space: 16 }) {
+        Column({ space: AppSpacing.md }) {
           Stack({ alignContent: Alignment.BottomStart }) {
-            Image(this.photoUri.length > 0 ? this.photoUri : $r('app.media.background'))
-              .width('100%')
-              .height(285)
-              .objectFit(ImageFit.Contain)
-              .backgroundColor('#EEF1ED')
-              .borderRadius(8)
-            Text(this.badge)
-              .fontSize(11)
-              .fontColor(WHITE)
-              .padding(8)
-              .margin(12)
-              .backgroundColor('#771C241F')
-              .borderRadius(16)
+            Image(this.photoUri.length > 0 ? this.photoUri : $r('app.media.background')).width('100%').height(194).objectFit(ImageFit.Contain).backgroundColor(AppColors.imageCanvas).borderRadius(AppRadius.image)
+            Text(this.badge).fontSize(AppFontSize.label).fontColor(AppColors.surface).padding(AppSpacing.xs).margin(AppSpacing.sm).backgroundColor(AppColors.overlay).borderRadius(AppRadius.tag)
           }
           if (this.loading) {
-            Column({ space: 10 }) {
-              LoadingProgress().width(36).height(36).color(GREEN)
-              Text('正在分析照片并结合地点与季节…').fontSize(13).fontColor(MUTED)
-            }.padding(28).width('100%').backgroundColor(WHITE).borderRadius(8)
-          } else if (this.candidates.length > 0) {
-            Column({ space: 12 }) {
-              Row() {
-                Column({ space: 3 }) {
-                  Text('当前选择').fontSize(11).fontColor(GREEN)
-                  Text(this.selectedName).fontFamily(SERIF).fontSize(28).fontWeight(FontWeight.Medium).fontColor(INK)
-                  Text(this.selectedScientificName).fontFamily(SERIF).fontSize(13).fontStyle(FontStyle.Italic).fontColor(MUTED)
-                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                Text(this.selectedScore + ' 综合评分')
-                  .fontSize(12)
-                  .fontColor(GREEN)
-                  .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-                  .backgroundColor(GREEN_SOFT)
-                  .borderRadius(20)
-              }
-            }.padding(16).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8)
-            Text('候选鸟种').fontFamily(SERIF).fontSize(18).fontWeight(FontWeight.Medium).fontColor(INK).width('100%')
-            ForEach(this.candidates, (item: IdentificationCandidate, index: number) => {
-              this.CandidateCard(item, index)
-            }, (item: IdentificationCandidate) => item.speciesId)
+            AppStateView({ type: 'loading', title: '正在识别', message: '正在分析照片，并结合地点、时间与季节生成候选。', onAction: () => {} })
+          } else if (this.candidates.length === 0) {
+            AppStateView({ type: this.failureType === 'transport_error' ? 'network' : 'error', title: this.failureTitle.length > 0 ? this.failureTitle : '没有可用候选', message: this.warning.length > 0 ? this.warning : '没有识别到鸟类，请换一张清晰照片重试。', actionLabel: '重新识别', onAction: () => this.onRetry() })
+          } else {
+            Text(this.lowConfidence() ? '结果置信度较低，请手动选择' : '候选鸟种 · ' + Math.min(3, this.candidates.length).toString()).fontFamily(APP_SERIF).fontSize(AppFontSize.sectionTitle).fontWeight(FontWeight.Medium).fontColor(AppColors.text).width('100%')
+            if (this.lowConfidence()) {
+              Text('照片信息不足，未自动选中第一名。请对照辨识依据后选择，或从图鉴手动查找。').fontSize(AppFontSize.body).fontColor(AppColors.warning).lineHeight(AppLineHeight.body).padding(AppSpacing.sm).width('100%').backgroundColor(AppColors.warningSoft).borderRadius(AppRadius.card)
+            }
+            ForEach(this.candidates.slice(0, 3), (item: IdentificationCandidate, index: number) => { this.CandidateCard(item, index) }, (item: IdentificationCandidate) => item.speciesId)
           }
-          Text(this.warning.length > 0 ? this.warning : '识别结果只提供候选，确认后才会创建观察记录。')
-            .fontSize(13)
-            .fontColor('#745A19')
-            .lineHeight(20)
-            .padding(12)
-            .width('100%')
-            .backgroundColor('#FFF5D8')
-            .borderRadius(8)
-          Button('确认是' + this.selectedName + '并记录')
-            .enabled(!this.loading && this.candidates.length > 0)
-            .width('100%')
-            .height(50)
-            .backgroundColor(GREEN)
-            .borderRadius(8)
-            .onClick(() => this.onConfirm())
-          Button('从离线图鉴手动选择')
-            .width('100%')
-            .height(46)
-            .fontColor(GREEN)
-            .backgroundColor(GREEN_SOFT)
-            .borderRadius(8)
-            .onClick(() => this.onManualSelect())
-          Button('重新识别')
-            .width('100%')
-            .height(46)
-            .fontColor(INK)
-            .backgroundColor(WHITE)
-            .border({ width: 1, color: BORDER })
-            .borderRadius(8)
-            .onClick(() => this.onRetry())
-        }.padding({ left: 16, right: 16, bottom: 24 })
-      }.layoutWeight(1).scrollBar(BarState.Off)
-    }.width('100%').height('100%').backgroundColor(BG)
+          if (this.warning.length > 0 && this.candidates.length > 0) {
+            Text(this.warning).fontSize(AppFontSize.body).fontColor(AppColors.warning).lineHeight(AppLineHeight.body).padding(AppSpacing.sm).width('100%').backgroundColor(AppColors.warningSoft).borderRadius(AppRadius.card)
+          }
+          AppButton({ label: '从图鉴手动选择', variant: 'secondary', isEnabled: !this.confirming && !this.loading, onPress: () => this.onManualSelect() })
+          AppButton({ label: '调整框选再识别', variant: 'text', isEnabled: !this.confirming && !this.loading, onPress: () => this.onRetry() })
+          AppButton({ label: '换一张照片', variant: 'text', isEnabled: !this.confirming && !this.loading, onPress: () => this.onReplace() })
+        }.padding({ left: AppSpacing.md, right: AppSpacing.md, top: AppSpacing.sm, bottom: AppSpacing.md })
+      }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
+      if (this.candidates.length > 0 && !this.loading) {
+        Column() {
+          AppButton({ label: '确认并生成观察', isEnabled: this.selected() && !this.loading, loading: this.confirming, onPress: () => this.onConfirm() })
+        }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 12 }).backgroundColor(AppColors.surface)
+      }
+    }.width('100%').height('100%').backgroundColor(AppColors.page)
   }
 }

@@ -19,11 +19,11 @@ export interface RestoredAuthSession {
  * responsible for network calls and durable session state.
  */
 export class AuthController {
-  private readonly context: common.UIAbilityContext;
+  private readonly context: common.Context;
   private readonly backendUrl: string;
   private readonly session: AuthSession | null;
 
-  constructor(context: common.UIAbilityContext, backendUrl: string, session: AuthSession | null = null) {
+  constructor(context: common.Context, backendUrl: string, session: AuthSession | null = null) {
     this.context = context;
     this.backendUrl = backendUrl;
     this.session = session;
@@ -58,6 +58,12 @@ export class AuthController {
 
   async verify(input: AuthVerifyInput): Promise<AuthSession> {
     const session = await new ApiService(this.backendUrl).verifyLoginCode(input);
+    if (!await AuthStorage.save(this.context, session)) throw new Error('本地会话保存失败');
+    return session;
+  }
+
+  async createDemoSession(): Promise<AuthSession> {
+    const session = await new ApiService(this.backendUrl).createDemoSession();
     if (!await AuthStorage.save(this.context, session)) throw new Error('本地会话保存失败');
     return session;
   }

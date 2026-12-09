@@ -17,7 +17,9 @@ export class LegacyPreferencesReader {
     } catch (_error) {
       return '';
     } finally {
-      if (file !== null) fs.closeSync(file);
+      if (file !== null) {
+        try { fs.closeSync(file); } catch (_closeError) {}
+      }
     }
   }
 

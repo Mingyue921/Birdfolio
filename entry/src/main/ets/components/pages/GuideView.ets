@@ -1,3 +1,4 @@
+import { guideCover } from '../../data/GuideCovers';
 import { BirdSpecies } from '../../models/BirdModels';
 
 const WHITE = '#FFFFFF';
@@ -12,8 +13,10 @@ const SERIF = 'serif';
 export struct GuideView {
   @Link keyword: string;
   @Link mode: string;
+  @Link family: string;
+  @Prop families: string[];
   @Prop species: BirdSpecies[];
-  @Prop speciesImages: Resource[];
+  @State displayLimit: number = 30;
   @Prop speciesFrequencies: number[];
   @Prop catalogCount: number;
   @Prop recordedSpeciesCount: number;
@@ -41,7 +44,7 @@ export struct GuideView {
       .backgroundColor(this.mode === title ? GREEN_SOFT : WHITE)
       .border({ width: 1, color: this.mode === title ? GREEN : BORDER })
       .borderRadius(18)
-      .onClick(() => { this.mode = title; this.onModeChange(title) })
+      .onClick(() => { this.displayLimit = 30; this.mode = title; this.onModeChange(title) })
   }
 
   build() {
@@ -65,7 +68,7 @@ export struct GuideView {
             .backgroundColor(WHITE)
             .border({ width: 1, color: BORDER })
             .borderRadius(8)
-            .onChange((value: string) => this.keyword = value)
+            .onChange((value: string) => { this.keyword = value; this.displayLimit = 30 })
           Button('GBIF 补充').height(48).fontSize(13).backgroundColor(GREEN).borderRadius(8).onClick(() => this.onSearchOnline(this.keyword))
         }
         Text(this.loading ? '正在从 GBIF 补充在线资料…' : this.message)
@@ -74,27 +77,30 @@ export struct GuideView {
           .width('100%')
         Scroll() {
           Row({ space: 8 }) {
-            this.ModeChip('附近常见')
+            this.ModeChip('常见鸟精选')
+            this.ModeChip('全部鸟种')
             this.ModeChip('我见过的')
-            this.ModeChip('湿地')
-            this.ModeChip('秋季')
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
 
-        ForEach(this.species, (item: BirdSpecies, index: number) => {
+        if (this.mode === '全部鸟种' && !this.keyword.trim()) {
+          Select(['全部科'].concat(this.families).map((f: string): SelectOption => ({ value: f })))
+            .value(this.family || '全部科').onSelect((index: number) => {
+              this.family = index > 0 ? this.families[index - 1] : ''; this.displayLimit = 30;
+            })
+        }
+        if (!this.loading && this.keyword.trim() && this.species.length === 0) {
+          Text('没有匹配项，可尝试学名或其他中文名').fontSize(14).fontColor(MUTED)
+        }
+        ForEach(this.species.slice(0, this.displayLimit), (item: BirdSpecies, index: number) => {
           Row({ space: 13 }) {
-            Image(item.imageUrl !== undefined && item.imageUrl.length > 0 ? item.imageUrl : (this.speciesImages[index] || $r('app.media.background')))
-              .alt($r('app.media.background'))
-              .width(90)
-              .height(90)
-              .objectFit(ImageFit.Cover)
-              .borderRadius(6)
-            Column({ space: 3 }) {
+            if (guideCover(item.id)) { Image(guideCover(item.id)).width(80).height(80).objectFit(ImageFit.Cover).borderRadius(6) }
+              Column({ space: 3 }) {
               Text(item.name).fontFamily(SERIF).fontSize(18).fontWeight(FontWeight.Medium).fontColor(INK)
-              Text(item.scientificName).fontFamily(SERIF).fontSize(12).fontStyle(FontStyle.Italic).fontColor(MUTED)
-              Text(item.category + ' · ' + item.regions[0]).fontSize(13).fontColor(MUTED)
+              if (item.scientificName !== item.name) { Text(item.scientificName).fontFamily(SERIF).fontSize(12).fontStyle(FontStyle.Italic).fontColor(MUTED) }
+              Text([item.category, item.regions[0]].filter((part: string) => !!part).join(' · ')).fontSize(13).fontColor(MUTED)
               Text((this.speciesFrequencies[index] || 0) > 0 ? '✓ 已记录 ' + this.speciesFrequencies[index].toString() + ' 次' : '○ 尚未记录').fontSize(12).fontColor(GREEN)
-              if (item.imageCreator !== undefined && item.imageCreator.length > 0) {
+              if (guideCover(item.id) && item.imageCreator !== undefined && item.imageCreator.length > 0) {
                 Text('图片：' + item.imageCreator + ' · ' + item.imageLicense).fontSize(9).fontColor(MUTED).maxLines(1)
               }
             }.alignItems(HorizontalAlign.Start).layoutWeight(1)
@@ -106,7 +112,10 @@ export struct GuideView {
           .borderRadius(8)
           .onClick(() => this.onSelectSpecies(item.id))
         }, (item: BirdSpecies) => item.id)
+          if (this.displayLimit < this.species.length) {
+            Button('显示更多鸟种').onClick(() => { this.displayLimit += 30 })
+          }
       }.padding({ left: 16, right: 16, top: 18, bottom: 28 })
-    }.layoutWeight(1).scrollBar(BarState.Off)
+    }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
   }
 }

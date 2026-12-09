@@ -12,6 +12,7 @@ const GREEN_SOFT = '#EBF3EE';
 export struct ObservationEditorView {
   @Link speciesId: string;
   @Link countText: string;
+  @Prop observedDate: string = '';
   @Link place: string;
   @Link behavior: string;
   @Link note: string;
@@ -58,6 +59,7 @@ export struct ObservationEditorView {
           }.padding(12).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8)
           this.Label('数量')
           TextInput({ text: this.countText, placeholder: '1' }).height(46).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8).onChange((v: string) => this.countText = v)
+          if (this.observedDate) { Text('观察日期 · ' + this.observedDate).width('100%') }
           this.Label('地点')
           TextInput({ text: this.place, placeholder: '选择或输入地点' }).height(46).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8).onChange((v: string) => this.place = v)
           Row({ space: 10 }) {

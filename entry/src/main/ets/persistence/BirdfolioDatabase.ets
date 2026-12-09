@@ -48,7 +48,12 @@ export class BirdfolioDatabase {
     if (cached) return cached;
     const config: relationalStore.StoreConfig = { name: DATABASE_NAME, securityLevel: relationalStore.SecurityLevel.S1 };
     const store = await relationalStore.getRdbStore(context, config);
-    await BirdfolioDatabase.ensureSchema(store);
+    try {
+      await BirdfolioDatabase.ensureSchema(store);
+    } catch (error) {
+      try { await store.close(); } catch (_closeError) {}
+      throw new Error(String(error));
+    }
     BirdfolioDatabase.stores.set(key, store);
     return store;
   }
@@ -57,8 +62,8 @@ export class BirdfolioDatabase {
     const key = context.databaseDir || DATABASE_NAME;
     const cached = BirdfolioDatabase.stores.get(key);
     if (cached) {
-      await cached.close();
       BirdfolioDatabase.stores.delete(key);
+      await cached.close();
     }
     await relationalStore.deleteRdbStore(context, DATABASE_NAME);
   }
@@ -82,7 +87,7 @@ export class BirdfolioDatabase {
       await store.executeSql('DELETE FROM ' + table);
       for (const item of values) await BirdfolioDatabase.insertPayload(store, table, item);
       store.commit();
-    } catch (error) { store.rollBack(); throw new Error(String(error)); }
+    } catch (error) { BirdfolioDatabase.safeRollback(store); throw new Error(String(error)); }
   }
 
   static async replacePayloadsAndMarkMigrated(context: common.UIAbilityContext, table: PayloadTable,
@@ -93,7 +98,7 @@ export class BirdfolioDatabase {
       for (const item of values) await BirdfolioDatabase.insertPayload(store, table, item);
       await store.executeSql('INSERT OR REPLACE INTO migration_state(key,completed_at) VALUES(?,?)', [migrationKey, Date.now()]);
       store.commit();
-    } catch (error) { store.rollBack(); throw new Error(String(error)); }
+    } catch (error) { BirdfolioDatabase.safeRollback(store); throw new Error(String(error)); }
   }
 
   static async replacePayloadsReferencesAndMarkMigrated(context: common.UIAbilityContext, table: PayloadTable,
@@ -105,7 +110,7 @@ export class BirdfolioDatabase {
       await BirdfolioDatabase.replaceMediaReferencesInStore(store, ownerType, owners);
       await store.executeSql('INSERT OR REPLACE INTO migration_state(key,completed_at) VALUES(?,?)', [migrationKey, Date.now()]);
       store.commit();
-    } catch (error) { store.rollBack(); throw new Error(String(error)); }
+    } catch (error) { BirdfolioDatabase.safeRollback(store); throw new Error(String(error)); }
   }
 
   static async isMigrated(context: common.UIAbilityContext, key: string): Promise<boolean> {
@@ -157,7 +162,7 @@ export class BirdfolioDatabase {
     try {
       await BirdfolioDatabase.replaceMediaReferencesInStore(store, ownerType, owners);
       store.commit();
-    } catch (error) { store.rollBack(); throw new Error(String(error)); }
+    } catch (error) { BirdfolioDatabase.safeRollback(store); throw new Error(String(error)); }
   }
 
   static async orphanedMedia(context: common.UIAbilityContext, olderThan: number): Promise<MediaAsset[]> {
@@ -185,7 +190,11 @@ export class BirdfolioDatabase {
     try {
       for (const sql of CREATE_SCHEMA) await store.executeSql(sql);
       store.version = DATABASE_VERSION; store.commit();
-    } catch (error) { store.rollBack(); throw new Error(String(error)); }
+    } catch (error) { BirdfolioDatabase.safeRollback(store); throw new Error(String(error)); }
+  }
+
+  private static safeRollback(store: relationalStore.RdbStore): void {
+    try { store.rollBack(); } catch (_rollbackError) {}
   }
 
   private static async insertPayload(store: relationalStore.RdbStore, table: PayloadTable, item: PersistedPayload): Promise<void> {

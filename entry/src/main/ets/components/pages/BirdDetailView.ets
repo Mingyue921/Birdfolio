@@ -12,7 +12,7 @@ const RED = '#D7644A';
 @Component
 export struct BirdDetailView {
   @Prop species: BirdSpecies;
-  @Prop image: string | Resource;
+  @Prop image?: Resource;
   @Link detailMode: string;
   @BuilderParam onBack: () => void;
   @BuilderParam onNewObservation: (speciesId: string) => void;
@@ -43,9 +43,10 @@ export struct BirdDetailView {
       }.height(56).padding({ left: 12, right: 12 }).backgroundColor(WHITE)
       Scroll() {
         Column({ space: 0 }) {
-          Image(this.image).alt($r('app.media.background')).width('100%').height(300).objectFit(ImageFit.Cover)
+          if (this.image) { Image(this.image).width('100%').height(260).objectFit(ImageFit.Cover) }
           Column({ space: 15 }) {
-            Row() { Column({ space: 3 }) { Text(this.species.name).fontFamily('serif').fontSize(29).fontWeight(FontWeight.Medium).fontColor(INK); Text(this.species.scientificName).fontFamily('serif').fontSize(14).fontStyle(FontStyle.Italic).fontColor(MUTED) }.alignItems(HorizontalAlign.Start).layoutWeight(1); Text(this.species.category).fontSize(12).fontColor(GREEN).padding(8).backgroundColor(GREEN_SOFT).borderRadius(16) }
+            Row() { Column({ space: 3 }) { Text(this.species.name).fontFamily('serif').fontSize(29).fontWeight(FontWeight.Medium).fontColor(INK); if (this.species.name !== this.species.scientificName) { Text(this.species.scientificName).fontFamily('serif').fontSize(14).fontStyle(FontStyle.Italic).fontColor(MUTED) } }.alignItems(HorizontalAlign.Start).layoutWeight(1); Text(this.species.category).fontSize(12).fontColor(GREEN).padding(8).backgroundColor(GREEN_SOFT).borderRadius(16) }
+            if (this.species.order) { this.SettingRow('目 / 科', this.species.order + ' · ' + this.species.family) }
             if (this.species.id === 'egret') {
               Text('中型涉禽 · 常见留鸟 · 国家“三有”保护动物').fontSize(12).fontColor(MUTED).width('100%')
               Row({ space: 20 }) { this.DetailTab('辨识'); this.DetailTab('声音'); this.DetailTab('习性'); this.DetailTab('分布') }
@@ -56,11 +57,11 @@ export struct BirdDetailView {
             } else {
               Text(this.species.description).fontSize(14).fontColor(INK).lineHeight(23).width('100%')
               if (this.species.features !== undefined && this.species.features!.length > 0) { Text('关键辨识特征').fontFamily('serif').fontSize(19).fontWeight(FontWeight.Medium).fontColor(INK).width('100%'); ForEach(this.species.features!, (feature: string, index: number) => { this.Numbered((index + 1).toString().padStart(2, '0'), feature, '请结合照片中的羽色、体型和活动环境综合确认。') }, (feature: string) => feature) }
-              this.SettingRow('分类', this.species.category)
-              this.SettingRow('记录地区', this.species.regions.join(' · '))
+              if (this.species.category) { this.SettingRow('分类', this.species.category) }
+              if (this.species.regions.length) { this.SettingRow('记录地区', this.species.regions.join(' · ')) }
               if (this.species.dataSource === 'GBIF') { Text('数据来源：GBIF · 分类与出现记录以来源页为准').fontSize(12).fontColor(GREEN).width('100%') }
             }
-            if (this.species.imageCreator !== undefined && this.species.imageCreator!.length > 0) { Text('图片：' + this.species.imageCreator! + ' · ' + this.species.imageLicense! + ' · 来源详情已保存在许可清单').fontSize(11).fontColor(MUTED).width('100%') }
+            if (this.image && this.species.imageCreator !== undefined && this.species.imageCreator!.length > 0) { Text('图片：' + this.species.imageCreator! + ' · ' + this.species.imageLicense! + ' · 来源详情已保存在许可清单').fontSize(11).fontColor(MUTED).width('100%') }
             this.Privacy()
           }.padding({ left: 16, right: 16, top: 18, bottom: 24 }).backgroundColor(BG).borderRadius({ topLeft: 16, topRight: 16 }).margin({ top: -14 })
         }

@@ -1,0 +1,11 @@
+import { writeFileSync, copyFileSync, rmSync } from 'node:fs';
+import { buildCatalog } from '../catalog/catalog.mjs';
+const edition = process.argv[2] || 'base';
+const birds = buildCatalog(edition);
+const root = new URL('../entry/src/main/', import.meta.url);
+writeFileSync(new URL('resources/rawfile/guide.json', root), JSON.stringify(birds));
+const license = new URL('resources/rawfile/guide-competition-license.txt', root);
+if (edition === 'competition') copyFileSync(new URL('../catalog/competition/LICENSE-DATA', import.meta.url), license);
+else rmSync(license, { force: true });
+writeFileSync(new URL('ets/data/GuideEdition.generated.ets', root), "export const COMPETITION_GUIDE: boolean = " + (edition === 'competition') + ";\n");
+console.log(edition, birds.length, birds.filter(b => /\p{Script=Han}/u.test(b.name)).length);

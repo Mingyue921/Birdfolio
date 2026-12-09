@@ -64,6 +64,23 @@ test('competition shortcut is unavailable outside the competition profile', asyn
   finally { await new Promise(resolve => server.close(resolve)); }
 });
 
+test('competition demo rate limit separates clients behind the trusted HTTPS proxy', async () => {
+  const cache = createMemoryCache();
+  const env = { DEPLOYMENT_PROFILE: 'competition', COMPETITION_DEMO_LOGIN: 'true', HTTPS_PROXY: 'true', DEMO_LOGIN_HOURLY_LIMIT: '1', DEMO_MODE: 'false' };
+  const { server, origin } = await listening({ cache, env });
+  try {
+    const firstClient = { 'x-forwarded-for': '198.51.100.10' };
+    const secondClient = { 'x-forwarded-for': '198.51.100.11' };
+    const first = await request(origin, '/api/auth/demo-session', { method: 'POST', headers: firstClient, body: '{}' });
+    const limited = await request(origin, '/api/auth/demo-session', { method: 'POST', headers: firstClient, body: '{}' });
+    const second = await request(origin, '/api/auth/demo-session', { method: 'POST', headers: secondClient, body: '{}' });
+    assert.equal(first.response.status, 200);
+    assert.equal(limited.response.status, 429);
+    assert.equal(limited.body.error, 'RATE_LIMITED');
+    assert.equal(second.response.status, 200);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
 test('expired competition accounts and isolated records are removed together', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'birdfolio-demo-cleanup-')); roots.push(dir);
   const { openDatabase } = await import('../src/database.mjs'); const db = openDatabase(join(dir, 'cleanup.db'), { seed: false });
@@ -73,4 +90,22 @@ test('expired competition accounts and isolated records are removed together', a
   db.prepare("INSERT INTO observations(id,user_id,payload,updated_at,deleted_at,version) VALUES(?,?,?,?, '',1)").run('expired-observation', 'expired-demo', '{}', String(now - 10));
   const result = await cleanupExpiredDemoAccounts(db, { now, storage: { async deleteObject() { return true; } } });
   assert.equal(result.removed, 1); assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users WHERE id=?').get('expired-demo').count, 0); assert.equal(db.prepare('SELECT COUNT(*) AS count FROM observations WHERE user_id=?').get('expired-demo').count, 0); db.close();
+});
+
+test('vision provider receives only the supplied capture context before generating candidates', async () => {
+  const provider = createVisionProvider({ VISION_API_URL: 'https://vision.invalid', VISION_API_KEY: 'test', VISION_MODEL: 'test' }, {
+    fetchImpl: async (_url, options) => {
+      const content = JSON.parse(options.body).messages.find(message => message.role === 'user').content;
+      sent.push(content.filter(item => item.type === 'text').map(item => item.text).join(' '));
+      return { status: 200, ok: true, json: async () => ({ choices: [{ message: { content: '[]' } }] }) };
+    }
+  });
+  const sent = [];
+  for (const [placeName, observedAt] of [['广东省', ''], ['', '2020-05-01'], ['', '']]) {
+    await provider.identify({ imageBase64: 'test', placeName, observedAt });
+  }
+  assert.match(sent[0], /广东省/);
+  assert.match(sent[1], /2020-05-01/);
+  assert.match(sent[2], /辅助线索/);
+  assert.doesNotMatch(sent[2], /广东省|2020-05-01/);
 });

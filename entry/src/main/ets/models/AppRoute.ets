@@ -1,5 +1,6 @@
 export type AppRouteName =
   'home' |
+  'identificationPrepare' |
   'identificationResult' |
   'audio' |
   'observationEditor' |
@@ -48,6 +49,7 @@ export class AppRoute {
   }
 
   static home(): AppRoute { return new AppRoute('home'); }
+  static identificationPrepare(): AppRoute { return new AppRoute('identificationPrepare'); }
   static identificationResult(speciesId: string): AppRoute { return new AppRoute('identificationResult', '', speciesId); }
   static audio(): AppRoute { return new AppRoute('audio'); }
   static observationEditor(observationId: string = '', speciesId: string = ''): AppRoute { return new AppRoute('observationEditor', observationId, speciesId); }
