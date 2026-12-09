@@ -2,6 +2,8 @@ import type { IdentificationResult, Observation, Session } from '../types'
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 const STORAGE_KEY = 'birdfolio.cloud.session.v1'
+const SESSION_CHANGE_EVENT = 'birdfolio:session-change'
+const REQUEST_TIMEOUT_MS = 30_000
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, public requestId = '') {
@@ -16,6 +18,12 @@ export function readSession(): Session | null {
 export function storeSession(session: Session | null) {
   if (session) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
   else sessionStorage.removeItem(STORAGE_KEY)
+  window.dispatchEvent(new Event(SESSION_CHANGE_EVENT))
+}
+
+export function subscribeSessionChange(listener: () => void) {
+  window.addEventListener(SESSION_CHANGE_EVENT, listener)
+  return () => window.removeEventListener(SESSION_CHANGE_EVENT, listener)
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
@@ -29,11 +37,17 @@ async function request<T>(path: string, init: RequestInit = {}, allowRefresh = t
   const headers = new Headers(init.headers)
   if (!headers.has('content-type') && init.body) headers.set('content-type', 'application/json')
   if (session?.accessToken) headers.set('authorization', `Bearer ${session.accessToken}`)
-  const response = await fetch(`${API_ROOT}${path}`, { ...init, headers })
+  let response: Response
+  try {
+    response = await fetch(`${API_ROOT}${path}`, { ...init, headers, signal: init.signal || AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  } catch (error) {
+    if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) throw new ApiError(408, 'REQUEST_TIMEOUT')
+    throw error
+  }
   if (response.status === 401 && allowRefresh && session?.refreshToken) {
     try {
       const refreshed = await parseResponse<Session>(await fetch(`${API_ROOT}/auth/refresh`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       }))
       storeSession(refreshed)
       return request<T>(path, init, false)
@@ -61,9 +75,11 @@ export function friendlyApiError(error: unknown): string {
     AUTH_REQUIRED: '演示会话已过期，请重新进入。',
     NOT_FOUND: '当前后端尚未启用比赛快捷登录。',
     QUOTA_EXCEEDED: '今日 AI 识别次数已用完。',
+    REQUEST_TIMEOUT: '识别等待超过 30 秒，请稍后重试。',
     MEDIA_REQUIRED: '照片尚未成功上传。',
     INVALID_IMAGE: '图片格式无效，请选择 JPEG、PNG 或 WebP。',
     PROVIDER_UNAVAILABLE: '华为云视觉服务暂不可用。',
+    DEPENDENCY_UNAVAILABLE: '演示服务依赖暂不可用，请稍后重试。',
   }
   const detail = messages[error.code] || `请求失败：${error.code}`
   return error.requestId ? `${detail}（请求 ${error.requestId}）` : detail

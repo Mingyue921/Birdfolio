@@ -22,12 +22,16 @@ export function IdentifyPage() {
   const [dataUrl, setDataUrl] = useState('')
   const [result, setResult] = useState<IdentificationResult | null>(null)
   const [selected, setSelected] = useState('')
+  const [showEvidence, setShowEvidence] = useState(true)
   const [error, setError] = useState('')
   const [placeName, setPlaceName] = useState('福州')
   const [habitat, setHabitat] = useState('湿地')
   const [observedAt, setObservedAt] = useState(() => new Date().toISOString().slice(0, 16))
 
   const busy = ['preparing', 'uploading', 'identifying', 'confirming'].includes(stage)
+  const stageLabel: Partial<Record<Stage, string>> = {
+    preparing: '正在压缩并清除 EXIF…', uploading: '正在上传图片…', identifying: '云端识别服务正在处理…', confirming: '正在生成观察…',
+  }
   const selectedCandidate = useMemo(() => result?.candidates.find(item => item.speciesId === selected), [result, selected])
 
   async function chooseFile(file?: File) {
@@ -75,7 +79,7 @@ export function IdentifyPage() {
     <div className="section-heading left"><span className="eyebrow"><SparkIcon size={16}/> AI Bird Identification</span><h1>从一张照片，开始一次可信观察</h1><p>模型只提供候选；你确认之前，系统不会创建观察记录。</p></div>
     <div className="identify-layout">
       <div className="upload-panel card">
-        <input ref={inputRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void chooseFile(event.target.files?.[0])}/>
+        <input ref={inputRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { void chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
         <button className={`drop-zone ${preview ? 'has-image' : ''}`} onClick={() => inputRef.current?.click()} disabled={busy}>
           {preview ? <img src={preview} alt="待识别鸟类预览"/> : <><span className="upload-icon"><CameraIcon size={34}/></span><b>选择鸟类照片</b><small>JPEG / PNG / WebP，最大 20MB</small></>}
           {stage === 'preparing' && <span className="image-overlay">正在压缩并清除 EXIF…</span>}
@@ -86,8 +90,8 @@ export function IdentifyPage() {
           <label><span>粗粒度地点</span><input value={placeName} maxLength={80} onChange={event => setPlaceName(event.target.value)} placeholder="例如：福州湿地"/></label>
           <label><span>栖息环境</span><select value={habitat} onChange={event => setHabitat(event.target.value)}>{habitats.map(item => <option key={item}>{item}</option>)}</select></label>
         </div>
-        <button className="button primary wide" onClick={() => void identify()} disabled={busy || !observedAt || !placeName.trim()}>{busy ? `${stage === 'identifying' ? '华为云 MaaS 正在分析' : '正在准备图片'}…` : '获取 AI 候选'}</button>
-        {!session && <p className="form-hint">首次体验将创建隔离的 24 小时临时账号。</p>}
+        <button className="button primary wide" onClick={() => void identify()} disabled={busy || !observedAt || !placeName.trim()}>{stageLabel[stage] || '获取 AI 候选'}</button>
+        {!session && <p className="form-hint">首次体验将创建隔离的演示会话。</p>}
       </div>
 
       <div className="result-panel">
@@ -96,7 +100,13 @@ export function IdentifyPage() {
         {result && result.candidates.length > 0 && <>
           <div className="result-meta"><div><span className="eyebrow">Top {result.candidates.length}</span><h2>请结合现场特征确认</h2></div><div className="provider-badge">{result.provider || (result.mode === 'provider' ? 'AI Provider' : 'Unavailable')} · {result.cacheHit ? '缓存命中' : `${result.elapsedMs || 0}ms`}</div></div>
           {Number(result.candidates[0]?.finalScore || 0) < 0.55 && <StatePanel title="低置信度，需要重点复核">最高候选不足 55%，建议查看相似种或改用更清晰照片。</StatePanel>}
-          <div className="candidate-list">{result.candidates.map((candidate, index) => <CandidateCard key={candidate.speciesId} candidate={candidate} rank={index + 1} selected={selected === candidate.speciesId} onSelect={() => setSelected(candidate.speciesId)}/>)}</div>
+          {selectedCandidate && <article className="candidate-feature card">
+            <div className="candidate-feature-head"><div><span className="eyebrow">当前选择 · 人工待确认</span><h2>{selectedCandidate.name}</h2><i>{selectedCandidate.scientificName || '学名待人工核对'}</i></div><strong><small>综合研判</small>{score(selectedCandidate.finalScore)}</strong></div>
+            <div className="tri-score"><span><b>{score(selectedCandidate.modelScore)}</b><small>模型视觉</small></span><span><b>{score(selectedCandidate.contextScore)}</b><small>环境上下文</small></span><span><b>{score(selectedCandidate.finalScore)}</b><small>综合分数</small></span></div>
+            <button className="evidence-toggle" onClick={() => setShowEvidence(value => !value)} aria-expanded={showEvidence}>辨识依据 <span>{showEvidence ? '收起 −' : '展开 +'}</span></button>
+            {showEvidence && <ul className="evidence-list">{selectedCandidate.reasons.slice(0, 4).map((reason, index) => <li key={reason}><span>{String(index + 1).padStart(2, '0')}</span>{reason}</li>)}</ul>}
+          </article>}
+          <div><div className="candidate-list-label"><span>Top {result.candidates.length} 候选</span><small>点击卡片切换主候选</small></div><div className="candidate-list">{result.candidates.map((candidate, index) => <CandidateCard key={candidate.speciesId} candidate={candidate} rank={index + 1} selected={selected === candidate.speciesId} onSelect={() => setSelected(candidate.speciesId)}/>)}</div></div>
           {result.warning && <p className="warning-copy">{result.warning}</p>}
           <button className="button primary wide" disabled={!selectedCandidate || stage === 'confirming' || stage === 'done'} onClick={() => void confirm()}>{stage === 'confirming' ? '正在生成观察…' : stage === 'done' ? '观察记录已生成' : '确认候选并生成观察'}</button>
           {stage === 'done' && <StatePanel title="记录成功" tone="success" action={<a className="text-link" href="/observations">查看观察记录</a>}>统计已同步更新，位置以模糊精度保存。</StatePanel>}
@@ -108,8 +118,8 @@ export function IdentifyPage() {
 
 function CandidateCard({ candidate, rank, selected, onSelect }: { candidate: IdentificationCandidate; rank: number; selected: boolean; onSelect: () => void }) {
   return <button className={`candidate-card ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected}>
-    <span className="candidate-rank">{rank}</span><div className="candidate-main"><div><h3>{candidate.name}</h3><i>{candidate.scientificName || '学名待人工核对'}</i></div><strong>{score(candidate.finalScore)}</strong></div>
+    <span className="candidate-rank">{rank}</span><div className="candidate-main"><div><h3>{candidate.name}</h3><i>{candidate.scientificName || '学名待人工核对'}</i></div><strong aria-label={`综合分数 ${score(candidate.finalScore)}`}><small style={{ fontSize: 11, marginRight: 4 }}>综合</small>{score(candidate.finalScore)}</strong></div>
     <div className="score-bars"><span><i style={{ width: score(candidate.modelScore) }}/><small>模型 {score(candidate.modelScore)}</small></span><span><i style={{ width: score(candidate.contextScore) }}/><small>环境 {score(candidate.contextScore)}</small></span></div>
-    <ul>{candidate.reasons.slice(0, 3).map(reason => <li key={reason}><CheckIcon size={15}/>{reason}</li>)}</ul>
+    <p className="candidate-summary"><CheckIcon size={15}/>{candidate.reasons[0] || '等待人工复核可见特征'}</p>
   </button>
 }
