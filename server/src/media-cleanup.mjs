@@ -3,7 +3,8 @@ import { removeStoredMedia } from './media.mjs';
 export async function cleanupExpiredMedia(db, { now = Date.now(), logger, storage } = {}) {
   if (!storage) throw new Error('MEDIA_STORAGE_REQUIRED');
   const rows = await db.prepare(`SELECT media.*,
-    EXISTS (SELECT 1 FROM posts WHERE image_url='/media/' || media.file_name) AS referenced
+    (EXISTS (SELECT 1 FROM posts WHERE image_url='/media/' || media.file_name) OR
+     EXISTS (SELECT 1 FROM observation_media_refs r JOIN observations o ON o.id=r.observation_id WHERE r.media_id=media.id AND o.user_id=media.user_id AND o.deleted_at='')) AS referenced
     FROM media WHERE deleted_at=0`).all();
   let removed = 0;
   for (const row of rows) {

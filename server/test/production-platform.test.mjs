@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,8 +57,8 @@ test('failed object rollback retains an expired cleanup record', async () => {
 test('OBS adapter uses private object operations and surfaces provider failures', async () => {
   const calls = [];
   const client = {
-    putObject(input, callback) { calls.push(['put', input]); callback(null, { CommonMsg: { Status: 200 } }); },
-    getObject(input, callback) { calls.push(['get', input]); callback(null, { CommonMsg: { Status: 200 }, InterfaceResult: { Content: png } }); },
+    putObject(input, callback) { calls.push(['put', input]); (async () => { const chunks = []; for await (const chunk of input.Body) chunks.push(chunk); assert.deepEqual(Buffer.concat(chunks), png); assert.equal(input.ContentLength, png.length); })().then(() => callback(null, { CommonMsg: { Status: 200 } }), callback); },
+    getObject(input, callback) { calls.push(['get', input]); callback(null, { CommonMsg: { Status: 200 }, InterfaceResult: { Content: Readable.from([png.subarray(0, 7), png.subarray(7)]) } }); },
     deleteObject(input, callback) { calls.push(['delete', input]); callback(null, { CommonMsg: { Status: 204 } }); },
     getBucketMetadata(input, callback) { calls.push(['health', input]); callback(null, { CommonMsg: { Status: 200 } }); }
   };
@@ -65,8 +66,24 @@ test('OBS adapter uses private object operations and surfaces provider failures'
   assert.match((await storage.putObject('bird.png', png, 'image/png')).locator, /^obs:\/\/private-bucket\//);
   assert.deepEqual(await storage.getObject('bird.png'), png); assert.equal(await storage.deleteObject('bird.png'), true); assert.equal(await storage.health(), true);
   assert.deepEqual(calls.map(item => item[0]), ['put', 'get', 'delete', 'health']);
+  assert.equal(calls[1][1].SaveAsStream, true);
   const failed = await createObsMediaStorage({ OBS_BUCKET: 'private-bucket' }, { obsModule: {}, client: { putObject(input, callback) { callback(new Error('OBS_DOWN')); } } });
   await assert.rejects(failed.putObject('bird.png', png), /OBS_DOWN/);
+});
+
+test('OBS reads preserve binary bytes and reject text or broken streams', async () => {
+  const binary = Buffer.from([0xff, 0xd8, 0x00, 0x80, 0xfe, 0xff, 0xd9]);
+  let content;
+  const storage = await createObsMediaStorage({ OBS_BUCKET: 'private-bucket' }, {
+    obsModule: {},
+    client: { getObject(input, callback) { callback(null, { CommonMsg: { Status: 200 }, InterfaceResult: { Content: content } }); } }
+  });
+  content = Readable.from([binary.subarray(0, 3), binary.subarray(3)]);
+  assert.deepEqual(await storage.getObject('bird.jpg'), binary);
+  content = binary.toString('utf8');
+  await assert.rejects(storage.getObject('bird.jpg'), /OBS_INVALID_BODY/);
+  content = Readable.from((async function* () { yield binary; throw new Error('STREAM_INTERRUPTED'); })());
+  await assert.rejects(storage.getObject('bird.jpg'), /STREAM_INTERRUPTED/);
 });
 
 test('local media storage rejects traversal and round-trips bytes', async () => {
@@ -258,12 +275,12 @@ test('PostgreSQL migrations are idempotent and core API contract matches SQLite'
   const db = createPostgresAdapter(pool); let server;
   try {
     await migratePostgres(db); await migratePostgres(db);
-    assert.deepEqual((await db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).map(row => Number(row.version)), [1, 2, 3]);
-    await assert.rejects(migratePostgres(db, { migrationList: [{ version: 4, name: 'rollback_probe', sql: 'CREATE TABLE rollback_probe(id INTEGER); SELECT * FROM table_that_does_not_exist;' }] }));
+    assert.deepEqual((await db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).map(row => Number(row.version)), [1, 2, 3, 4]);
+    await assert.rejects(migratePostgres(db, { migrationList: [{ version: 5, name: 'rollback_probe', sql: 'CREATE TABLE rollback_probe(id INTEGER); SELECT * FROM table_that_does_not_exist;' }] }));
     assert.equal(await db.prepare("SELECT to_regclass('rollback_probe') AS name").get().then(row => row.name), null);
-    assert.deepEqual((await db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).map(row => Number(row.version)), [1, 2, 3]);
+    assert.deepEqual((await db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).map(row => Number(row.version)), [1, 2, 3, 4]);
     const dir = mkdtempSync(join(tmpdir(), 'birdfolio-pg-'));
-    server = createBirdfolioServer({ dataDir: dir, db, mediaStorage: createLocalMediaStorage(dir), env: { DATABASE_PROVIDER: 'postgres', REQUIRE_AUTH: 'true', AUTH_DEBUG_CODES: 'true', DEMO_MODE: 'false' } });
+    server = createBirdfolioServer({ dataDir: dir, db, mediaStorage: createLocalMediaStorage(dir), visionProvider: { configured: true, modelVersion: 'pg-test', async identify() { return { content: '[{"name":"白鹭","scientificName":"Egretta garzetta","score":0.9}]' }; } }, env: { DATABASE_PROVIDER: 'postgres', REQUIRE_AUTH: 'true', AUTH_DEBUG_CODES: 'true', DEMO_MODE: 'false' } });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); const origin = `http://127.0.0.1:${server.address().port}`;
     const request = async (path, init = {}) => { const response = await fetch(origin + path, { ...init, headers: { 'content-type': 'application/json', ...(init.headers || {}) } }); return { response, body: await response.json() }; };
     const code = await request('/api/auth/request-code', { method: 'POST', body: JSON.stringify({ email: 'postgres@example.com' }) });
@@ -273,6 +290,13 @@ test('PostgreSQL migrations are idempotent and core API contract matches SQLite'
     assert.equal(saved.body.status, 'applied');
     const observations = await request('/api/observations', { headers }); assert.equal(observations.body[0].latitude, 26.12);
     const media = await request('/api/media', { method: 'POST', headers, body: JSON.stringify({ dataUrl: `data:image/png;base64,${png.toString('base64')}` }) }); assert.equal(media.response.status, 201);
+    const crop = await request('/api/media', { method: 'POST', headers, body: JSON.stringify({ dataUrl: `data:image/png;base64,${png.toString('base64')}` }) });
+    const identified = await request('/api/identify/image', { method: 'POST', headers, body: JSON.stringify({ mediaId: crop.body.mediaId, originalMediaId: media.body.mediaId, province: '福建', city: '福州', observedAt: '2026-12-09' }) });
+    assert.equal(identified.response.status, 200);
+    const confirmed = await request(`/api/identify/${identified.body.requestId}/confirm`, { method: 'POST', headers, body: JSON.stringify({ speciesId: 'egret', observation: { id: 'pg-original-observation' } }) });
+    assert.equal(confirmed.response.status, 200);
+    assert.equal((await db.prepare('SELECT original_media_id FROM identify_requests WHERE id=?').get(identified.body.requestId)).original_media_id, media.body.mediaId);
+    assert.equal((await db.prepare('SELECT media_id FROM observation_media_refs WHERE observation_id=?').get('pg-original-observation')).media_id, media.body.mediaId);
     const post = await request('/api/posts', { method: 'POST', headers, body: JSON.stringify({ title: 'Postgres', body: 'contract', latitude: 26.1, longitude: 119.1 }) });
     assert.equal(post.response.status, 201); assert.equal(Object.hasOwn(post.body, 'latitude'), false);
     const sync = await request('/api/sync/push', { method: 'POST', headers: { ...headers, 'idempotency-key': 'pg-sync-1' }, body: JSON.stringify({ mutations: [{ mutationId: 'pg-mutation', entity: 'observation', entityId: 'pg-sync', operation: 'upsert', updatedAt: Date.now(), payload: JSON.stringify({ speciesId: 'sparrow' }) }] }) }); assert.equal(sync.response.status, 200);

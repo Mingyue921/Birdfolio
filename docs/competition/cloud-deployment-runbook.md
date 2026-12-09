@@ -87,7 +87,7 @@
 - `web/` 存在时执行 `npm ci`、`npm test`、`npm run build`
 
 ### 阶段 4: Docker 镜像构建
-- `docker build -t ${BIRDFOLIO_IMAGE_REGISTRY}:${BIRDFOLIO_COMMIT_SHA} -f server/Dockerfile server`
+- 在仓库根目录执行 `docker build -t ${BIRDFOLIO_IMAGE_REGISTRY}:${BIRDFOLIO_COMMIT_SHA} -f server/Dockerfile .`。构建上下文必须为仓库根目录，以便打包启动必需的 `catalog/birds.zh-CN.json`；`server/Dockerfile.dockerignore` 仅允许后端运行文件与该公共图鉴进入构建上下文。
 - 使用不可变提交 SHA 标签，禁止 latest
 - 记录当前构建镜像为 `BIRDFOLIO_PREVIOUS_IMAGE`
 

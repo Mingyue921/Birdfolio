@@ -35,6 +35,11 @@ const migrations = [
     version: 3,
     name: 'identify_confirmed_species',
     sql: `ALTER TABLE identify_requests ADD COLUMN IF NOT EXISTS confirmed_species_id TEXT NOT NULL DEFAULT ''`
+  },
+  {
+    version: 4,
+    name: 'identify_original_media',
+    sql: `ALTER TABLE identify_requests ADD COLUMN IF NOT EXISTS original_media_id TEXT NOT NULL DEFAULT ''; CREATE TABLE IF NOT EXISTS observation_media_refs (observation_id TEXT PRIMARY KEY REFERENCES observations(id) ON DELETE CASCADE, media_id TEXT NOT NULL REFERENCES media(id)); CREATE INDEX IF NOT EXISTS observation_media_refs_media ON observation_media_refs(media_id);`
   }
 ];
 

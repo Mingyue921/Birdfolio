@@ -107,6 +107,15 @@ const migrations = [
       const columns = db.prepare('PRAGMA table_info(identify_requests)').all().map(row => row.name);
       if (!columns.includes('confirmed_species_id')) db.exec("ALTER TABLE identify_requests ADD COLUMN confirmed_species_id TEXT NOT NULL DEFAULT ''");
     }
+  },
+  {
+    version: 6,
+    name: 'identify_original_media',
+    up(db) {
+      const columns = db.prepare('PRAGMA table_info(identify_requests)').all().map(row => row.name);
+      if (!columns.includes('original_media_id')) db.exec("ALTER TABLE identify_requests ADD COLUMN original_media_id TEXT NOT NULL DEFAULT ''");
+      db.exec(`CREATE TABLE IF NOT EXISTS observation_media_refs (observation_id TEXT PRIMARY KEY REFERENCES observations(id) ON DELETE CASCADE, media_id TEXT NOT NULL REFERENCES media(id)); CREATE INDEX IF NOT EXISTS observation_media_refs_media ON observation_media_refs(media_id);`);
+    }
   }
 ];
 

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { get as httpsGet } from 'node:https';
 import { dirname } from 'node:path';
+import { findCatalogSpecies } from './species-catalog.mjs';
 
 const GBIF_API = 'https://api.gbif.org/v1';
 const AVES_KEY = '212';
@@ -30,14 +31,6 @@ function writePersistentCache(path, cacheKey, value) {
   }
 }
 
-const localNames = new Map([
-  ['Egretta garzetta', { id: 'egret', name: '白鹭' }],
-  ['Alcedo atthis', { id: 'kingfisher', name: '普通翠鸟' }],
-  ['Pica serica', { id: 'magpie', name: '喜鹊' }],
-  ['Pycnonotus sinensis', { id: 'bulbul', name: '白头鹎' }],
-  ['Passer montanus', { id: 'sparrow', name: '树麻雀' }],
-  ['Hirundo rustica', { id: 'swallow', name: '家燕' }]
-]);
 
 function licenseInfo(value) {
   const license = String(value || '').toLowerCase();
@@ -70,7 +63,7 @@ function birdItem(source, media = source?.media) {
   const key = Number(source?.speciesKey || source?.key || source?.usageKey || 0);
   const scientificName = String(source?.species || source?.canonicalName || source?.scientificName || '').trim();
   if (!key || !scientificName) return null;
-  const local = localNames.get(scientificName);
+  const local = findCatalogSpecies({ scientificName });
   const image = commercialImage(media);
   const region = String(source?.stateProvince || source?.country || 'GBIF 全球记录');
   return {
