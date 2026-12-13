@@ -26,14 +26,19 @@ export struct GuideView {
   @BuilderParam onModeChange: (mode: string) => void;
   @BuilderParam onSelectSpecies: (id: string) => void;
 
-  @Builder Metric(label: string, value: string) {
-    Row({ space: 12 }) {
-      Text(value).fontFamily(SERIF).fontSize(27).fontWeight(FontWeight.Medium).fontColor(GREEN).width(52)
-      Column({ space: 3 }) {
-        Text(label).fontSize(13).fontColor(INK)
-        Text('当前数据').fontSize(10).fontColor(MUTED)
-      }.alignItems(HorizontalAlign.Start)
-    }.layoutWeight(1).height(78).padding({ left: 14, right: 12 }).backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8)
+  @Builder Metric(label: string, count: number) {
+    Column({ space: 4 }) {
+      Text(label).fontSize(13).fontColor(MUTED)
+      Row({ space: 4 }) {
+        Text(count.toLocaleString('en-US'))
+          .fontFamily(SERIF).fontWeight(FontWeight.Medium).fontColor(GREEN)
+          .maxFontSize(27).minFontSize(14).maxLines(1).flexShrink(1)
+        Text('种').fontSize(12).fontColor(MUTED).flexShrink(0)
+      }.alignItems(VerticalAlign.Bottom).width('100%')
+    }
+    .alignItems(HorizontalAlign.Start).layoutWeight(1)
+    .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+    .backgroundColor(WHITE).border({ width: 1, color: BORDER }).borderRadius(8)
   }
 
   @Builder ModeChip(title: string) {
@@ -56,9 +61,9 @@ export struct GuideView {
         }.alignItems(HorizontalAlign.Start).width('100%')
 
         Row({ space: 10 }) {
-          this.Metric('当前图鉴', this.catalogCount.toString() + ' 种')
-          this.Metric('已记录鸟种', this.recordedSpeciesCount.toString() + ' 种')
-        }
+          this.Metric('图鉴收录', this.catalogCount)
+          this.Metric('已记录鸟种', this.recordedSpeciesCount)
+        }.width('100%')
         Row({ space: 8 }) {
           TextInput({ text: this.keyword, placeholder: '搜索中文名、别名或学名' })
             .layoutWeight(1)
