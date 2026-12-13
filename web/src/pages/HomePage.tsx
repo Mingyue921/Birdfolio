@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom'
 import { ArrowIcon, CameraIcon, ChartIcon, CheckIcon, LeafIcon, MapIcon, ShieldIcon, SparkIcon } from '../components/Icons'
 import heroBirdUrl from '../../../entry/src/main/resources/base/media/bird_hero.jpg'
+import './HomePage.css'
 
 export function HomePage() {
   return <>
     <section className="hero page-section home-hero">
       <div className="hero-copy reveal">
-        <span className="eyebrow"><SparkIcon size={16}/> AI 辅助自然观察</span>
+        <span className="eyebrow hero-label"><SparkIcon size={18}/> AI 辅助自然观察</span>
         <h1>看见一只鸟，<br/><em>读懂一场相遇。</em></h1>
         <p>Birdfolio Cloud 用多模态 AI 缩小识别范围，再由你完成最终确认。照片、地点、季节与观察感受，从此沉淀为可信的自然档案。</p>
         <div className="button-row"><Link className="button primary" to="/identify">开始 AI 识鸟 <ArrowIcon/></Link><Link className="button ghost" to="/about">了解技术架构</Link></div>
@@ -21,7 +22,7 @@ export function HomePage() {
       </div>
     </section>
     <section className="page-section flow-section home-layer" data-reveal>
-      <div className="section-heading"><span className="eyebrow">完整闭环</span><h2>AI 不是答案，是观察的起点</h2><p>从照片到结构化记录，关键决定始终掌握在用户手中。</p></div>
+      <div className="section-heading"><span className="eyebrow flow-label">完整闭环</span><h2>AI 不是答案，是观察的起点</h2><p>从照片到结构化记录，关键决定始终掌握在用户手中。</p></div>
       <div className="flow-grid">
         <article><span className="step">01</span><CameraIcon/><h3>上传照片</h3><p>浏览器压缩图片并清除 EXIF，原始元数据不会进入识别请求。</p></article>
         <article><span className="step">02</span><SparkIcon/><h3>生成候选</h3><p>云端多模态识别服务返回 Top 3 与可见辨识依据。</p></article>

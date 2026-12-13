@@ -1,0 +1,17 @@
+.dashboard-grid > .card {
+  min-width: 0;
+}
+
+.place-card li {
+  gap: .75rem;
+}
+
+.place-card li span {
+  overflow-wrap: anywhere;
+}
+
+@media (width > 1050px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(15rem, 1fr);
+  }
+}

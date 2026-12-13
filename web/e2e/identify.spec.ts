@@ -22,7 +22,7 @@ async function mockDemoApi(page: Page) {
     }
     if (path === '/api/identify/identify-1/confirm') {
       confirmed = true
-      observations.push({ id: 'observation-1', speciesId: 'egret', speciesName: '白鹭', observedAt: '2026-11-17T10:00:00.000Z', placeName: '福州', habitat: '湿地', fuzzyLocation: true })
+      observations.push({ id: 'observation-1', speciesId: 'egret', speciesName: '白鹭', observedAt: '2026-11-17T10:00:00.000Z', placeName: '福州', habitat: '湿地', fuzzyLocation: true, imageUrl: '/media/media-observation-1.png' })
       return route.fulfill({ json: { ok: true, observationId: 'observation-1' } })
     }
     if (path === '/api/observations') return route.fulfill({ json: observations })
@@ -33,6 +33,13 @@ async function mockDemoApi(page: Page) {
 
 test('competition demo completes the confirmed observation workflow', async ({ page }) => {
   const demo = await mockDemoApi(page)
+  let mediaRequests = 0
+  await page.route('**/media/media-observation-1.png', route => {
+    if (route.request().headers().authorization !== 'Bearer demo-access') return route.fulfill({ status: 401 })
+    mediaRequests++
+    if (mediaRequests === 1) return route.fulfill({ status: 503 })
+    return route.fulfill({ contentType: 'image/png', body: png })
+  })
   await page.goto('/identify')
   await expect(page.getByText(/确认之前.*不会创建观察记录/)).toBeVisible()
   await page.locator('input[type="file"]').setInputFiles({ name: 'owned-test.png', mimeType: 'image/png', buffer: png })
@@ -50,6 +57,14 @@ test('competition demo completes the confirmed observation workflow', async ({ p
   expect(demo.isConfirmed()).toBe(true)
 
   await page.goto('/observations')
+  await expect(page.getByRole('heading', { name: '白鹭' })).toBeVisible()
+  await expect(page.getByText('照片暂不可用')).toBeVisible()
+  await page.getByRole('button', { name: '重新加载' }).click()
+  const photo = page.getByRole('img', { name: '白鹭的观察照片' })
+  await expect(photo).toHaveJSProperty('naturalWidth', 1)
+  await expect(photo).toHaveAttribute('src', /^blob:/)
+  await page.getByRole('textbox', { name: '搜索观察' }).fill('没有匹配的地点')
+  await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page.getByRole('heading', { name: '白鹭' })).toBeVisible()
   await page.goto('/dashboard')
   await expect(page.getByText('观察次数').locator('..').getByText('1', { exact: true })).toBeVisible()

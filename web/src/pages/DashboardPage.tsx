@@ -9,12 +9,13 @@ import { ChartIcon, LeafIcon, MapIcon, SparkIcon } from '../components/Icons'
 import { LoadingBlock, StatePanel } from '../components/StatePanel'
 import { api, friendlyApiError } from '../services/api'
 import { useSession } from '../services/session'
+import './DashboardPage.css'
 
 echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 export function DashboardPage() {
   const { session, loginDemo } = useSession()
-  const query = useQuery({ queryKey: ['observations'], queryFn: api.observations, enabled: Boolean(session) })
+  const query = useQuery({ queryKey: ['observations', session?.user?.id], queryFn: api.observations, enabled: Boolean(session) })
   const model = useMemo(() => {
     const rows = query.data || []; const months = new Map<string, number>(); const places = new Map<string, number>(); const species = new Map<string, number>(); const habitats = new Map<string, number>()
     rows.forEach(row => {

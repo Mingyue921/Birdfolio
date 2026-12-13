@@ -1,0 +1,114 @@
+.observation-archive .section-heading {
+  margin-bottom: 1.75rem;
+}
+
+.observation-archive .section-heading h1 {
+  margin-top: 0;
+  font-size: 2.5rem;
+}
+
+.observation-archive .observation-grid {
+  align-items: start;
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+.observation-archive .observation-card {
+  min-width: 0;
+  border-radius: 14px;
+  transition: border-color 180ms ease;
+}
+
+.observation-archive .observation-card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: #aabdaf;
+}
+
+.observation-archive .observation-card.expanded {
+  grid-row: auto;
+}
+
+.observation-archive .observation-art {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  min-height: 0;
+  background: #edf1eb;
+}
+
+.observation-archive .observation-art img {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.archive-photo-state {
+  display: grid;
+  justify-items: center;
+  gap: .55rem;
+  font-size: .875rem;
+}
+
+.archive-photo-state button {
+  min-height: 44px;
+  padding: 0 .75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+
+.observation-archive .observation-copy h2 {
+  margin: 0 0 .4rem;
+  overflow-wrap: anywhere;
+}
+
+.observation-date {
+  color: #536458;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.observation-archive .archive-search input,
+.observation-archive .filter-chips button,
+.observation-archive .record-detail-toggle {
+  min-height: 44px;
+}
+
+.observation-archive input:focus-visible,
+.observation-archive button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+.observation-archive .record-detail-toggle {
+  align-items: center;
+  padding: 0;
+  margin-top: .75rem;
+}
+
+.archive-chevron {
+  width: .5rem;
+  height: .5rem;
+  margin-right: .2rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+
+[aria-expanded="true"] .archive-chevron {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 680px) {
+  .observation-archive .section-heading h1 {
+    font-size: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .observation-archive .observation-card {
+    transition: none;
+  }
+}

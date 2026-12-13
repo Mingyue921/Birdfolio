@@ -15,11 +15,17 @@ export default defineConfig({
   },
   preview: {
     port: 4173,
-    proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true } },
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true },
+      '/media': { target: 'http://127.0.0.1:8787', changeOrigin: true },
+    },
   },
   server: {
     port: 5173,
-    proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true } },
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true },
+      '/media': { target: 'http://127.0.0.1:8787', changeOrigin: true },
+    },
   },
   test: {
     environment: 'jsdom',
