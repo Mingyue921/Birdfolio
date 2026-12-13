@@ -43,6 +43,32 @@
   outline-offset: 3px;
 }
 
+.app-shell .footer-meta {
+  flex-direction: row;
+  align-items: center;
+  font-size: .875rem;
+}
+
+.footer-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-underline-offset: .25em;
+}
+
+.footer-meta a:hover {
+  text-decoration: underline;
+}
+
+.footer-meta a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+#photo-privacy {
+  scroll-margin-top: 96px;
+}
+
 @media (max-width: 1050px) {
   .app-shell .topbar,
   .app-shell .topbar.scrolled {

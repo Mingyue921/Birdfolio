@@ -1,17 +1,26 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CameraIcon, CheckIcon, ShieldIcon, SparkIcon } from '../components/Icons'
+import { CameraIcon, CheckIcon, SparkIcon } from '../components/Icons'
 import { StatePanel } from '../components/StatePanel'
 import { api, friendlyApiError } from '../services/api'
 import { compressImage } from '../services/image'
 import { useSession } from '../services/session'
 import type { IdentificationCandidate, IdentificationResult } from '../types'
+import './IdentifyPage.css'
 
 type Stage = 'idle' | 'preparing' | 'uploading' | 'identifying' | 'result' | 'confirming' | 'done'
 
 const habitats = ['湿地', '林地', '城市公园', '农田', '海岸', '其他']
 
 function score(value: number) { return `${Math.round(Math.max(0, Math.min(1, value || 0)) * 100)}%` }
+
+function Score({ value, label }: { value: number; label: string }) {
+  return <span className="candidate-score">
+    <b>{score(value)}</b>
+    <small>{label}</small>
+    <i aria-hidden="true" style={{ transform: `scaleX(${Math.max(0, Math.min(1, value || 0))})` }}/>
+  </span>
+}
 
 export function IdentifyPage() {
   const { session, loginDemo } = useSession()
@@ -84,7 +93,6 @@ export function IdentifyPage() {
           {preview ? <img src={preview} alt="待识别鸟类预览"/> : <><span className="upload-icon"><CameraIcon size={34}/></span><b>选择鸟类照片</b><small>JPEG / PNG / WebP，最大 20MB</small></>}
           {stage === 'preparing' && <span className="image-overlay">正在压缩并清除 EXIF…</span>}
         </button>
-        <div className="privacy-note"><ShieldIcon size={19}/><span>图片在浏览器中缩放至最长边 1600px，并通过 Canvas 重绘清除 EXIF。</span></div>
         <div className="form-grid">
           <label><span>观察时间</span><input type="datetime-local" value={observedAt} onChange={event => setObservedAt(event.target.value)}/></label>
           <label><span>粗粒度地点</span><input value={placeName} maxLength={80} onChange={event => setPlaceName(event.target.value)} placeholder="例如：福州湿地"/></label>
@@ -100,9 +108,9 @@ export function IdentifyPage() {
         {result && result.candidates.length > 0 && <>
           <div className="result-meta"><div><span className="eyebrow">Top {result.candidates.length}</span><h2>请结合现场特征确认</h2></div><div className="provider-badge">{result.provider || (result.mode === 'provider' ? 'AI Provider' : 'Unavailable')} · {result.cacheHit ? '缓存命中' : `${result.elapsedMs || 0}ms`}</div></div>
           {Number(result.candidates[0]?.finalScore || 0) < 0.55 && <StatePanel title="低置信度，需要重点复核">最高候选不足 55%，建议查看相似种或改用更清晰照片。</StatePanel>}
-          {selectedCandidate && <article className="candidate-feature card">
+          {selectedCandidate && <article className="candidate-feature card" key={result.requestId}>
             <div className="candidate-feature-head"><div><span className="eyebrow">当前选择 · 人工待确认</span><h2>{selectedCandidate.name}</h2><i>{selectedCandidate.scientificName || '学名待人工核对'}</i></div><strong><small>综合研判</small>{score(selectedCandidate.finalScore)}</strong></div>
-            <div className="tri-score"><span><b>{score(selectedCandidate.modelScore)}</b><small>模型视觉</small></span><span><b>{score(selectedCandidate.contextScore)}</b><small>环境上下文</small></span><span><b>{score(selectedCandidate.finalScore)}</b><small>综合分数</small></span></div>
+            <div className="tri-score"><Score value={selectedCandidate.modelScore} label="模型视觉"/><Score value={selectedCandidate.contextScore} label="环境上下文"/><Score value={selectedCandidate.finalScore} label="综合分数"/></div>
             <button className="evidence-toggle" onClick={() => setShowEvidence(value => !value)} aria-expanded={showEvidence}>辨识依据 <span>{showEvidence ? '收起 −' : '展开 +'}</span></button>
             {showEvidence && <ul className="evidence-list">{selectedCandidate.reasons.slice(0, 4).map((reason, index) => <li key={reason}><span>{String(index + 1).padStart(2, '0')}</span>{reason}</li>)}</ul>}
           </article>}

@@ -1,28 +1,57 @@
+import { useRef, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowIcon, CameraIcon, ChartIcon, CheckIcon, LeafIcon, MapIcon, ShieldIcon, SparkIcon } from '../components/Icons'
+import { ArrowIcon, CameraIcon, ChartIcon, CheckIcon, LeafIcon, SparkIcon } from '../components/Icons'
 import heroBirdUrl from '../../../entry/src/main/resources/base/media/bird_hero.jpg'
 import './HomePage.css'
 
 export function HomePage() {
+  const photo = useRef<HTMLElement>(null)
+
+  function moveLens(event: PointerEvent<HTMLElement>) {
+    const figure = photo.current
+    if (!figure || event.pointerType !== 'mouse') return
+    const bounds = figure.getBoundingClientRect()
+    const x = event.clientX - bounds.left
+    const y = event.clientY - bounds.top
+    const inside = x >= 0 && x <= bounds.width && y >= 0 && y <= bounds.height
+    if (inside) {
+      figure.style.setProperty('--lens-x', `${x}px`)
+      figure.style.setProperty('--lens-y', `${y}px`)
+    }
+    figure.toggleAttribute('data-lens-active', inside)
+  }
+
   return <>
-    <section className="hero page-section home-hero">
-      <div className="hero-copy reveal">
-        <span className="eyebrow hero-label"><SparkIcon size={18}/> AI 辅助自然观察</span>
-        <h1>看见一只鸟，<br/><em>读懂一场相遇。</em></h1>
-        <p>Birdfolio Cloud 用多模态 AI 缩小识别范围，再由你完成最终确认。照片、地点、季节与观察感受，从此沉淀为可信的自然档案。</p>
-        <div className="button-row"><Link className="button primary" to="/identify">开始 AI 识鸟 <ArrowIcon/></Link><Link className="button ghost" to="/about">了解技术架构</Link></div>
-        <div className="trust-row"><span><CheckIcon size={17}/>AI 只给候选</span><span><CheckIcon size={17}/>确认后才记录</span><span><CheckIcon size={17}/>仅填写粗粒度地点</span></div>
-      </div>
-      <div className="hero-visual reveal delay" aria-label="可信识鸟流程示意">
-        <img className="hero-bird-photo" src={heroBirdUrl} alt="普通翠鸟自然观察照片"/>
-        <div className="hero-photo-shade"/>
-        <div className="specimen-card"><span>首位候选 · 待人工确认</span><b>普通翠鸟</b><i>Alcedo atthis</i><div className="score-ring"><strong>92%</strong><small>综合</small></div></div>
-        <div className="photo-annotation note-one"><MapIcon size={17}/><span>地点与季节<b>上下文研判</b></span></div>
-        <div className="photo-annotation note-two"><ShieldIcon size={17}/><span>隐私保护<b>粗粒度地点</b></span></div>
+    <section className="home-hero" aria-labelledby="home-title" onPointerMove={moveLens}
+      onPointerLeave={() => photo.current?.removeAttribute('data-lens-active')}>
+      <figure ref={photo} className="cover-photo">
+        <img src={heroBirdUrl} alt="普通翠鸟栖在枝头" fetchPriority="high" width={1600} height={1068}/>
+        <div className="cover-lens" aria-hidden="true">
+          <img src={heroBirdUrl} alt="" width={1600} height={1068}/>
+        </div>
+      </figure>
+      <div className="cover-content">
+        <div className="cover-copy">
+          <span className="eyebrow hero-label"><SparkIcon size={18}/> AI 辅助自然观察</span>
+          <h1 id="home-title">看见一只鸟，<br/><em>读懂一场相遇。</em></h1>
+          <p>用一张照片找到可能的鸟种，亲自确认，把这次相遇存进观察记录。</p>
+          <div className="cover-actions">
+            <Link className="button primary" to="/identify">开始 AI 识鸟 <ArrowIcon/></Link>
+            <Link className="cover-link" to="/about">了解技术架构 <ArrowIcon size={15}/></Link>
+          </div>
+        </div>
+        <div className="cover-footer">
+          <a className="cover-link cover-scroll" href="#observation-flow">向下看识鸟流程 <span aria-hidden="true">↓</span></a>
+          <p className="cover-caption"><strong>普通翠鸟</strong> <i lang="la">Alcedo atthis</i></p>
+        </div>
       </div>
     </section>
-    <section className="page-section flow-section home-layer" data-reveal>
-      <div className="section-heading"><span className="eyebrow flow-label">完整闭环</span><h2>AI 不是答案，是观察的起点</h2><p>从照片到结构化记录，关键决定始终掌握在用户手中。</p></div>
+    <section id="observation-flow" className="page-section flow-section home-layer">
+      <div className="section-heading" data-reveal>
+        <span className="flow-label">完整闭环</span>
+        <h2 className="flow-title"><span>AI 不是答案，</span><span>是观察的起点</span></h2>
+        <p>从照片到结构化记录，关键决定始终掌握在用户手中。</p>
+      </div>
       <div className="flow-grid">
         <article><span className="step">01</span><CameraIcon/><h3>上传照片</h3><p>浏览器压缩图片并清除 EXIF，原始元数据不会进入识别请求。</p></article>
         <article><span className="step">02</span><SparkIcon/><h3>生成候选</h3><p>云端多模态识别服务返回 Top 3 与可见辨识依据。</p></article>
@@ -32,7 +61,7 @@ export function HomePage() {
     </section>
     <section className="page-section value-band home-layer" data-reveal>
       <div><LeafIcon size={36}/><h2>为公众观鸟与自然教育而设计</h2></div>
-      <p>降低入门门槛，也保留科学观察所需的谨慎。Web 聚焦云端识别闭环，HarmonyOS 承载地图、离线记录与自然手账。</p>
+      <p>看到不认识的鸟，可以先在网页上用照片查一查。出门观鸟时，也能用 HarmonyOS 应用看地图、离线记下见闻，再整理成自己的观鸟手账。</p>
       <Link className="text-link" to="/about">查看产品边界 <ArrowIcon/></Link>
     </section>
   </>

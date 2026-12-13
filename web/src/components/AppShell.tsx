@@ -72,7 +72,10 @@ export function AppShell() {
     <main key={location.pathname} className="route-stage"><Outlet /></main>
     <footer>
       <div><span className="brand compact"><span className="brand-mark"><img src={appIconUrl} alt=""/></span>Birdfolio Cloud</span><p>让每一次与鸟类的相遇，都被认真识别与记录。</p></div>
-      <div className="footer-meta"><span>AI 只提供候选</span><span>确认后才生成观察</span><span>浏览器移除 EXIF</span></div>
+      <nav className="footer-meta" aria-label="页脚导航">
+        <Link to="/about">关于项目</Link>
+        <Link to="/about#photo-privacy">照片与隐私</Link>
+      </nav>
     </footer>
   </div>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { CameraIcon, LeafIcon, MapIcon } from '../components/Icons'
@@ -24,6 +24,8 @@ function ObservationPhoto({ source, species, accountId }: { source: string; spec
   })
   const [objectUrl, setObjectUrl] = useState('')
   const [decodeFailed, setDecodeFailed] = useState(false)
+  const viewer = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
 
   useEffect(() => {
     if (!photo.data) return
@@ -41,9 +43,23 @@ function ObservationPhoto({ source, species, accountId }: { source: string; spec
   }
 
   const src = isPrivate ? objectUrl : source
-  return src
-    ? <img src={src} alt={`${species}的观察照片`} decoding="async" loading="lazy" onError={() => setDecodeFailed(true)}/>
-    : <div className="archive-photo-state" role="status">正在加载照片…</div>
+  if (!src) return <div className="archive-photo-state" role="status">正在加载照片…</div>
+
+  return <>
+    <button type="button" className="archive-photo-trigger" aria-label={`放大${species}的观察照片`} aria-haspopup="dialog" onClick={() => viewer.current?.showModal()}>
+      <img src={src} alt={`${species}的观察照片`} decoding="async" loading="lazy" onError={() => setDecodeFailed(true)}/>
+      <span className="archive-photo-zoom" aria-hidden="true">查看大图</span>
+    </button>
+    <dialog ref={viewer} className="archive-photo-viewer" aria-labelledby={titleId} onClick={event => {
+      if (event.target === event.currentTarget) event.currentTarget.close()
+    }}>
+      <figure className="archive-photo-frame">
+        <button type="button" className="archive-photo-close" aria-label="关闭大图" onClick={() => viewer.current?.close()}>×</button>
+        <img src={src} alt={`${species}的观察照片`} decoding="async" loading="lazy"/>
+        <figcaption id={titleId}>{species}</figcaption>
+      </figure>
+    </dialog>
+  </>
 }
 
 export function ObservationsPage() {
@@ -73,7 +89,7 @@ export function ObservationsPage() {
     </div>}
     {query.data && query.data.length > 0 && filtered.length === 0 && <div className="empty-result compact card"><LeafIcon/><h2>没有匹配的观察</h2><button className="button ghost" onClick={() => { setSearch(''); setHabitat('全部') }}>清除筛选</button></div>}
     <div className="observation-grid">{filtered.map(item => {
-      const imageUrl = String(item.thumbnailUrl || item.imageUrl || item.photoUrl || item.imageUri || '')
+      const imageUrl = String(item.imageUrl || item.photoUrl || item.imageUri || item.thumbnailUrl || '')
       const species = String(item.speciesName || item.name || item.speciesId || '鸟种待核对')
       const observationDate = item.observedAt || item.date || item.createdAt
       const isExpanded = expanded === item.id

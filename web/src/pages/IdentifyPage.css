@@ -1,0 +1,57 @@
+.identify-page .candidate-card {
+  transition: background-color 280ms cubic-bezier(.22, 1, .36, 1),
+    border-color 280ms cubic-bezier(.22, 1, .36, 1),
+    box-shadow 280ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.identify-page .candidate-card:hover {
+  transform: none;
+}
+
+.candidate-feature-head,
+.candidate-feature .tri-score {
+  animation: candidate-enter 500ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.candidate-feature .candidate-score {
+  position: relative;
+  padding-bottom: 16px;
+}
+
+.candidate-score b {
+  font-variant-numeric: tabular-nums;
+}
+
+.candidate-score::after,
+.candidate-score i {
+  position: absolute;
+  right: 13px;
+  bottom: 8px;
+  left: 13px;
+  height: 3px;
+  border-radius: 3px;
+}
+
+.candidate-score::after {
+  content: '';
+  background: var(--line);
+}
+
+.candidate-score i {
+  z-index: 1;
+  background: var(--green);
+  transform-origin: left;
+  transition: transform 350ms cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes candidate-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .candidate-feature-head,
+  .candidate-feature .tri-score { animation: none; }
+  .identify-page .candidate-card,
+  .candidate-score i { transition: none; }
+}

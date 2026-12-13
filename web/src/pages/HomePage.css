@@ -6,40 +6,314 @@
   font-display: swap;
 }
 
-.home-hero .hero-copy h1 {
-  font-family: 'Ma Shan Zheng Headline', var(--font-display);
-  font-size: clamp(2.45rem, 11vw, 2.75rem);
-  font-weight: 400;
-  line-height: 1.14;
-  letter-spacing: 0;
+.home-hero {
+  --cover-text: #fff9e8;
+  --cover-accent: #f4d69b;
+  display: grid;
+  isolation: isolate;
+  min-height: clamp(600px, calc(100svh - 80px), 900px);
+  overflow: hidden;
+  color: var(--cover-text);
+  background: #14241a;
 }
 
-@media (width > 680px) {
-  .home-hero .hero-copy h1 {
-    font-size: clamp(2.75rem, 5.5vw, 5.25rem);
+.cover-photo {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  margin: 0;
+}
+
+.cover-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 43%;
+}
+
+.cover-lens {
+  display: none;
+}
+
+@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .cover-lens {
+    --lens-radius: clamp(80px, 10vw, 158px);
+    position: absolute;
+    inset: 0;
+    display: block;
+    opacity: 0;
+    mask-image: radial-gradient(circle var(--lens-radius) at var(--lens-x, 50%) var(--lens-y, 50%), #000 18%, rgb(0 0 0 / 85%) 46%, transparent 100%);
+    transition: opacity 260ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .cover-lens img {
+    transform-origin: var(--lens-x, 50%) var(--lens-y, 50%);
+    transform: scale(1.09);
+  }
+
+  .cover-photo[data-lens-active] .cover-lens {
+    opacity: 1;
   }
 }
 
-.home-hero .hero-label,
-.flow-section .flow-label {
-  font-size: 1rem;
-  letter-spacing: .09em;
-}
-
-.home-hero .hero-visual .score-ring {
-  display: grid;
-  place-items: center;
-}
-
-.home-hero .score-ring strong {
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.home-hero .score-ring small {
+.cover-photo::after {
+  content: '';
   position: absolute;
-  inset-inline: 0;
-  bottom: 8px;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(10 25 17 / 90%), rgb(10 25 17 / 68%) 34%, transparent 65%),
+    linear-gradient(0deg, rgb(10 25 17 / 84%), transparent 32%);
+}
+
+.cover-content {
+  width: min(100%, 1600px);
+  margin-inline: auto;
+  padding: 64px clamp(24px, 6vw, 96px) 72px;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 32px;
+}
+
+.cover-copy {
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.cover-copy .hero-label {
+  color: var(--cover-accent);
+  font-size: 1rem;
+  letter-spacing: .1em;
+}
+
+.cover-copy h1 {
+  max-width: 100%;
+  margin: 16px 0 24px;
+  font: 400 clamp(2.5rem, 5.9vw, 6rem) / 1.06 'Ma Shan Zheng Headline', var(--font-display);
+}
+
+.cover-copy h1 em {
+  color: var(--cover-accent);
+  font-style: normal;
+}
+
+.cover-copy > p {
+  max-width: 24em;
+  color: #f1efdf;
+  margin: 0;
+  font-size: clamp(1rem, 1.4vw, 1.25rem);
+  line-height: 1.65;
+}
+
+.cover-actions,
+.cover-footer,
+.cover-caption,
+.cover-link {
+  display: flex;
+  align-items: center;
+}
+
+.cover-actions {
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 24px;
+}
+
+.cover-actions .primary {
+  min-height: 52px;
+  background: var(--cover-accent);
+  color: #1c301f;
+  box-shadow: none;
+}
+
+.cover-actions .primary:hover {
+  background: #ffe7b6;
+}
+
+.cover-link {
+  min-height: 44px;
+  gap: 8px;
+  width: fit-content;
+  font-size: .875rem;
+  text-underline-offset: 4px;
+}
+
+.cover-link:hover {
+  text-decoration: underline;
+}
+
+.home-hero a:focus-visible {
+  outline: 2px solid var(--cover-text);
+  outline-offset: 5px;
+}
+
+.cover-footer {
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 249 232 / 30%);
+}
+
+.cover-caption {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: .875rem;
+}
+
+.cover-caption i {
+  font-family: Georgia, serif;
+  color: #e0deca;
+}
+
+.home-hero + .flow-section.home-layer {
+  scroll-margin-top: 80px;
+  margin-top: -52px;
+  padding-top: 72px;
+  background: #fbfcf8;
+  border-top: 1px solid rgba(35, 95, 69, .14);
+  box-shadow: 0 -18px 40px rgba(24, 54, 38, .09);
+}
+
+@media (min-width: 681px) and (min-height: 650px) and (prefers-reduced-motion: no-preference) {
+  .route-stage > .home-hero {
+    position: sticky;
+    top: 68px;
+  }
+}
+
+.flow-section .section-heading {
+  max-width: 760px;
   text-align: center;
-  line-height: 1;
+}
+
+.flow-label {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid #cbdacf;
+  border-radius: 999px;
+  background: #e9f1e9;
+  color: var(--green-deep);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.flow-section .flow-title {
+  --flow-line-offset: min(28%, 11rem);
+  margin-block: 18px 12px;
+  font-size: 3.25rem;
+  line-height: 1.22;
+}
+
+.flow-title span {
+  display: block;
+}
+
+.flow-title span:first-child {
+  margin-inline-end: var(--flow-line-offset);
+}
+
+.flow-title span + span {
+  margin-inline-start: var(--flow-line-offset);
+  color: var(--green);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #observation-flow .section-heading[data-reveal] {
+    transition: opacity 440ms cubic-bezier(.22, 1, .36, 1),
+      transform 720ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  #observation-flow .section-heading[data-reveal]:not(.is-visible) {
+    transform: translateY(32px);
+  }
+}
+
+.is-visible .flow-title span {
+  animation: flow-title-in 650ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.is-visible .flow-title span + span {
+  animation-delay: 160ms;
+}
+
+@keyframes flow-title-in {
+  from { opacity: .35; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 680px) {
+  .flow-label {
+    font-size: 1rem;
+  }
+
+  .flow-section .flow-title {
+    --flow-line-offset: 18%;
+    font-size: 2.375rem;
+  }
+
+  .home-hero {
+    min-height: 0;
+  }
+
+  .cover-photo {
+    height: clamp(280px, 77vw, 440px);
+  }
+
+  .cover-photo img {
+    object-position: 74% 40%;
+  }
+
+  .cover-photo::after {
+    background: linear-gradient(0deg, #14241a 1%, rgb(20 36 26 / 45%) 23%, transparent 48%);
+  }
+
+  .cover-content {
+    padding: clamp(215px, 61vw, 370px) clamp(18px, 6vw, 40px) 44px;
+    gap: 20px;
+  }
+
+  .cover-copy h1 {
+    font-size: clamp(2.375rem, 10.6vw, 3.5rem);
+    margin-block: 12px 16px;
+  }
+
+  .cover-actions {
+    margin-top: 16px;
+  }
+
+  .cover-footer {
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+
+  .home-hero + .flow-section.home-layer {
+    margin-top: -20px;
+    padding-top: 48px;
+  }
+}
+
+@media (max-width: 360px) {
+  .flow-section .flow-title {
+    font-size: 2.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.home-hero) {
+    scroll-behavior: auto;
+  }
+
+  .is-visible .flow-title span {
+    animation: none;
+  }
+
+  .cover-actions .primary {
+    transition: none;
+  }
+
+  .cover-actions .primary:hover {
+    transform: none;
+  }
 }

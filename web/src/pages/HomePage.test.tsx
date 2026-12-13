@@ -7,6 +7,6 @@ describe('HomePage', () => {
   it('explains candidate confirmation instead of claiming automatic certainty', () => {
     render(<MemoryRouter><HomePage/></MemoryRouter>)
     expect(screen.getByText(/AI 不是答案/)).toBeInTheDocument()
-    expect(screen.getByText(/确认后才记录/)).toBeInTheDocument()
+    expect(screen.getByText(/亲自确认.*存进观察记录/)).toBeInTheDocument()
   })
 })
