@@ -1,0 +1,90 @@
+.app-shell .topbar {
+  height: 80px;
+  --header-inset: clamp(20px, 4vw, 64px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.app-shell .topbar.scrolled {
+  height: 68px;
+}
+
+.topbar > .brand {
+  justify-self: start;
+  font-size: 21px;
+}
+
+.topbar .brand-copy small {
+  font-size: 12px;
+}
+
+.topbar .nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.topbar .session-chip {
+  position: absolute;
+  inset-inline-end: var(--header-inset);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+}
+
+.topbar .session-chip button {
+  font: inherit;
+}
+
+.topbar :is(a, button):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1050px) {
+  .app-shell .topbar,
+  .app-shell .topbar.scrolled {
+    height: 72px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+
+  .topbar .menu-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 44px;
+    color: var(--green);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .topbar .menu-button:hover,
+  .topbar .menu-button[aria-expanded="true"] {
+    background: var(--green-soft);
+  }
+
+  .topbar .nav {
+    top: 100%;
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .topbar .nav.open .session-chip {
+    position: static;
+    transform: none;
+    display: flex;
+    min-height: 44px;
+    padding-block: 0;
+    margin-top: 4px;
+  }
+
+  .topbar .session-chip button {
+    flex: 1;
+    min-height: 44px;
+    text-align: start;
+  }
+}
